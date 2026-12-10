@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import { createHealthCache } from '../../server/healthCache.js';
+let t = 0, runs = 0;
+const h = createHealthCache(() => { runs++; return true; }, 1000, () => t);
+assert.equal(h(), true); assert.equal(h(), true);
+t = 999; h();
+assert.equal(runs, 1);
+t = 1000; h();
+assert.equal(runs, 2);
+const bad = createHealthCache(() => { throw new Error('x'); }, 1000, () => t);
+assert.equal(bad(), false);

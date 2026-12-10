@@ -1,0 +1,36 @@
+﻿NEXSTAFF - READ ME FIRST
+========================
+
+NexStaff runs on ONE PC only (the PC that keeps all the data).
+
+1. Double-click the NexStaff-Setup installer and follow the steps.
+2. Open NexStaff from the desktop shortcut.
+3. First login: username  admin   password  admin123
+   Change the password right away when asked.
+4. Right-click Allow-Firewall.cmd and choose "Run as administrator".
+   This lets the attendance machine reach this PC.
+5. In NexStaff, open Settings. Find "Server status". That number
+   (for example 192.168.1.10) is this PC's IP address.
+6. On the attendance machine go to Comm. > Cloud Server Setting:
+     Server address: the IP from step 5
+     Server port:    8888
+     Enable domain name: off
+7. Give this PC a fixed (static) IP address in Windows or on your
+   router, so the number does not change. Otherwise the machine
+   will stop connecting.
+
+WHERE IS MY DATA?
+  Everything is in D:\NexStaff - App = program, Data = your data.
+  Back up the Data folder. (If this PC has no D: drive it is C:\NexStaff.)
+  You can see the path in NexStaff under Settings > Data folder.
+  Updating NexStaff keeps this folder; nothing is lost.
+  To back up: use Settings > Create backup, and also copy the whole
+  Data folder to a pen drive or another PC from time to time.
+
+Keep this PC switched on during working hours.
+
+VSPACE / SEVERAL DESKS
+  Install NexStaff from the Administrator desk (the owner's account).
+  When you leave, lock the desk (Win+L). Do not sign out - signing
+  out stops NexStaff and the attendance machine cannot connect.
+  Other desks open NexStaff and sign in with their password.

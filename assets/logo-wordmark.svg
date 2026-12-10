@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="200" viewBox="0 0 720 200">
+  <defs>
+    <linearGradient id="nx-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8b7cf6"/>
+      <stop offset="1" stop-color="#4c3fd0"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(10,10) scale(0.3711)">
+    <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#nx-bg)"/>
+    <polygon fill="#ffffff" points="120,392 120,120 188,120 312,292 312,120 380,120 380,392 312,392 188,220 188,392"/>
+    <circle cx="388" cy="388" r="92" fill="#4c3fd0"/>
+    <circle cx="388" cy="388" r="72" fill="#00d2a0"/>
+    <polyline fill="none" stroke="#ffffff" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" points="354,390 378,414 424,360"/>
+  </g>
+  <text x="220" y="116" font-family="Segoe UI, Arial, sans-serif" font-size="88" font-weight="800" fill="#1a202c" letter-spacing="-2">NexStaff</text>
+  <text x="224" y="156" font-family="Segoe UI, Arial, sans-serif" font-size="26" font-weight="700" fill="#6c5ce7" letter-spacing="6">SMART PAYROLL</text>
+</svg>

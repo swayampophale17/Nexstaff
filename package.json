@@ -1,0 +1,104 @@
+{
+  "name": "nexstaff",
+  "private": true,
+  "description": "Smart attendance and payroll management system",
+  "author": "NexStaff",
+  "version": "1.1.9",
+  "type": "module",
+  "main": "electron/main.js",
+  "scripts": {
+    "dev": "vite",
+    "server": "node server/server.js",
+    "build": "vite build",
+    "package": "vite build && electron-builder",
+    "lint": "oxlint",
+    "preview": "vite preview",
+    "package:win": "node scripts/package-win.mjs",
+    "release": "node scripts/release.mjs",
+    "update-keys": "node scripts/update-keys.mjs",
+    "push-update": "node scripts/push-update.mjs",
+    "push-data": "node scripts/push-data.mjs",
+    "test": "node --test \"tests/**/*.test.js\" \"tests/**/*.test.mjs\""
+  },
+  "dependencies": {
+    "@tailwindcss/vite": "^4.3.3",
+    "better-sqlite3": "^11.8.1",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "lucide-react": "^1.34.0",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "tailwindcss": "^4.3.3"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.4",
+    "@vitejs/plugin-react": "^6.1.0",
+    "electron": "^34.2.0",
+    "electron-builder": "^25.1.8",
+    "oxlint": "^1.79.0",
+    "vite": "^8.2.2"
+  },
+  "build": {
+    "appId": "com.nexstaff.payroll",
+    "productName": "NexStaff",
+    "directories": {
+      "output": "dist-electron"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "server/**/*",
+      "features/**/*",
+      "package.json",
+      "!database/**",
+      "!**/*.sqlite*",
+      "!**/*.db",
+      "!**/backups/**",
+      "!.env",
+      "!.env.*",
+      "!tools/**"
+    ],
+    "extraResources": [
+      {
+        "from": "database/schema.sql",
+        "to": "database/schema.sql"
+      },
+      {
+        "from": "build/icon.png",
+        "to": "build/icon.png"
+      },
+      {
+        "from": "CHANGELOG.md",
+        "to": "CHANGELOG.md"
+      },
+      {
+        "from": "build/build-info.json",
+        "to": "build/build-info.json"
+      }
+    ],
+    "asarUnpack": [
+      "**/node_modules/better-sqlite3/**"
+    ],
+    "npmRebuild": false,
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "NexStaff",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
+      "artifactName": "NexStaff-Setup-${version}.exe"
+    }
+  }
+}
