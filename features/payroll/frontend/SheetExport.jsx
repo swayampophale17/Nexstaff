@@ -3,6 +3,7 @@ import { Printer } from 'lucide-react';
 import { Modal, Button } from '../../../src/components/Common';
 import { formatIndianCurrency } from '../../../src/utils/formatters';
 import { buildXlsx, sheetTable } from './xlsx';
+import { useLicense } from '../../../src/hooks/useLicense';
 
 const PRINT_CSS = `
 @media print {
@@ -30,6 +31,7 @@ export function downloadXlsx(filename, rows, monthLabel) {
 /** Print-friendly month sheet; "Print / Save as PDF" uses the system print dialog (Save as PDF in Electron/Chrome). */
 export function SheetModal({ isOpen, onClose, rows, monthLabel, companyName }) {
   const { head, body, foot } = sheetTable(rows, formatIndianCurrency);
+  const { license, blocked } = useLicense();
   return (
     <Modal
       isOpen={isOpen}
@@ -39,7 +41,7 @@ export function SheetModal({ isOpen, onClose, rows, monthLabel, companyName }) {
       footer={(
         <>
           <Button variant="secondary" onClick={onClose}>Close</Button>
-          <Button icon={Printer} onClick={() => window.print()}>Print / Save as PDF</Button>
+          <Button icon={Printer} disabled={blocked} title={blocked ? license.message : undefined} onClick={() => window.print()}>Print / Save as PDF</Button>
         </>
       )}
     >

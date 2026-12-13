@@ -257,6 +257,18 @@ ipcMain.handle('nexstaff:pick-update-file', async () => {
   });
   return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
 });
+ipcMain.handle('nexstaff:pick-license-file', async () => {
+  const r = await dialog.showOpenDialog(mainWindow || undefined, {
+    title: 'Choose your NexStaff license file',
+    properties: ['openFile'],
+    filters: [{ name: 'NexStaff license', extensions: ['nexlic', 'json', 'txt'] }]
+  });
+  if (r.canceled || !r.filePaths[0]) return null;
+  try {
+    if (fs.statSync(r.filePaths[0]).size > 20000) return { error: 'That file is too large to be a license.' };
+    return { text: fs.readFileSync(r.filePaths[0], 'utf8') };
+  } catch { return { error: 'Could not read that file.' }; }
+});
 ipcMain.handle('nexstaff:confirm-update', async (_e, version) => {
   const { response } = await dialog.showMessageBox(mainWindow || undefined, {
     type: 'question', buttons: ['Update now', 'Cancel'], defaultId: 1, cancelId: 1,

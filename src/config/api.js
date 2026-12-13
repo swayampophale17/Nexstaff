@@ -114,6 +114,8 @@ export async function apiRequest(endpoint, method = 'GET', body = null) {
   }
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({ error: res.statusText }));
+    // Locked license (trial over / subscription ended / PC date wrong): the app swaps to its lock screen
+    if (res.status === 402 && errorData.code === 'license_locked') window.dispatchEvent(new Event('nexstaff:license-locked'));
     throw new Error(errorData.error || `API Request failed with status ${res.status}`);
   }
 

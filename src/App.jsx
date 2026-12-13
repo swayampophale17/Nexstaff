@@ -15,6 +15,8 @@ import { LoansView } from '../features/loans/frontend/LoansView';
 import { ConfigurationView } from '../features/configuration/frontend/ConfigurationView';
 import { AuthGate } from '../features/auth/frontend/LoginView';
 import { SettingsView } from '../features/settings/frontend/SettingsView';
+import { LockScreen } from './components/LockScreen';
+import { useLicense } from './hooks/useLicense';
 
 // One-time "Updated to X" notice after an upgrade
 function UpdatedToast() {
@@ -90,12 +92,19 @@ function AppContent() {
   );
 }
 
+// Locked license: after sign-in the app shows only the lock screen (activate a new license / export your data)
+function LicenseGate() {
+  const { license, locked } = useLicense();
+  if (locked && license) return <LockScreen license={license} />;
+  return <AppContent />;
+}
+
 export default function App() {
   useLayoutMode(); // sets html[data-layout] so the login screen is responsive too
   return (
     <AppProvider>
       <AuthGate>
-        <AppContent />
+        <LicenseGate />
       </AuthGate>
     </AppProvider>
   );

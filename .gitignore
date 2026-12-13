@@ -51,3 +51,14 @@ Thumbs.db
 *.njsproj
 *.sln
 *.sw?
+
+# Marketing video
+marketing/video/node_modules/
+marketing/video/out/*.mp4
+marketing/video/scratch/
+marketing/video/.remotion/
+marketing/video/capture/raw/
+marketing/video/public/audio/*.wav
+
+# Local-only license manager (holds client data tooling; never push)
+license-manager/

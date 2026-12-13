@@ -6,6 +6,7 @@ import {
   finalizePayrollItem, unlockPayrollItem, getPayrollItemLoans, setPayrollItemLoanDeductions
 } from './payrollLogic.js';
 import { requireAdmin } from '../../auth/backend/authMiddleware.js';
+import { requireLicenseActive } from '../../../server/licenseService.js';
 
 const router = express.Router();
 
@@ -36,7 +37,7 @@ router.get('/', (req, res) => {
 });
 
 // POST /api/payroll/generate
-router.post('/generate', (req, res) => {
+router.post('/generate', requireLicenseActive, (req, res) => {
   const { month } = req.body;
   if (!month) {
     return res.status(400).json({ error: 'Month parameter (YYYY-MM) is required' });
@@ -51,7 +52,7 @@ router.post('/generate', (req, res) => {
 });
 
 // POST /api/payroll/:month/employees/:id/generate - draft payslip for ONE employee (creates the month's run if missing)
-router.post('/:month/employees/:id/generate', (req, res) => {
+router.post('/:month/employees/:id/generate', requireLicenseActive, (req, res) => {
   const { month, id } = req.params;
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
     return res.status(400).json({ error: 'Month must be in YYYY-MM format.' });
@@ -123,7 +124,7 @@ router.post(['/:id/items/:itemId/unmark-paid', '/:id/items/:itemId/unmark'], (re
 });
 
 // POST /api/payroll/:id/items/:itemId/finalize  (admin only) - locks one employee's payslip and applies their loan repayments
-router.post('/:id/items/:itemId/finalize', requireAdmin, (req, res) => {
+router.post('/:id/items/:itemId/finalize', requireAdmin, requireLicenseActive, (req, res) => {
   try {
     res.json(finalizePayrollItem(req.params.id, req.params.itemId, req.user?.username || null));
   } catch (err) {
@@ -141,7 +142,7 @@ router.post('/:id/items/:itemId/unlock', requireAdmin, (req, res) => {
 });
 
 // POST /api/payroll/:id/finalize  ("Finalize all remaining")
-router.post('/:id/finalize', (req, res) => {
+router.post('/:id/finalize', requireLicenseActive, (req, res) => {
   const { id } = req.params;
   try {
     const result = finalizePayrollRun(id, req.body.finalizedBy || 'Admin');

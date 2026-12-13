@@ -8,6 +8,7 @@ import { plural } from '../../../src/utils/plural';
 import { PayslipModal } from './Payslip';
 import { ReviewEmployee } from './ReviewEmployee';
 import { SheetModal, downloadXlsx } from './SheetExport';
+import { useLicense } from '../../../src/hooks/useLicense';
 import { apiRequest } from '../../../src/config/api';
 
 const todayStr = () => {
@@ -28,6 +29,7 @@ function parseDetails(item) {
 
 export function PayrollView() {
   const { currentPayroll, currentPayrollItems, generatePayrollRun, finalizePayrollRun, employees, selectedMonth, setSelectedMonth, config, refreshAllData, payrollReviewCode, setPayrollReviewCode, payrollReviewOrigin, setPayrollReviewOrigin, setProfileRestore, setSelectedEmployeeId, setActiveView } = useApp();
+  const { blocked: licenseBlocked } = useLicense();
   const [origin] = useState(() => payrollReviewOrigin || null); // set when the review was opened from an employee profile
 
   const [selectedItem, setSelectedItem] = useState(null);
@@ -263,7 +265,7 @@ export function PayrollView() {
             ) : (
               <Badge tone="success" dot>Locked {currentPayroll?.finalized_at || currentPayroll?.finalizedAt || ''}</Badge>
             )}
-            <Button variant="secondary" icon={FileSpreadsheet} disabled={dashRows.length === 0} onClick={() => downloadXlsx(`payroll-${selectedMonth}`, dashRows, monthLabel)}>Excel</Button>
+            <Button variant="secondary" icon={FileSpreadsheet} disabled={dashRows.length === 0 || licenseBlocked} onClick={() => downloadXlsx(`payroll-${selectedMonth}`, dashRows, monthLabel)}>Excel</Button>
             <Button variant="secondary" icon={Download} disabled={dashRows.length === 0} onClick={() => setSheetOpen(true)}>PDF</Button>
           </>
         )}

@@ -7,6 +7,7 @@ import { formatDateTime, formatDate } from '../../../src/utils/formatters';
 import { ServerAddressBlock } from '../../configuration/frontend/ConfigDevicesTab';
 import { machineLogRows } from '../../../src/utils/machineLog';
 import { AttendanceImportCard } from '../../attendance/frontend/AttendanceSections';
+import { LicenseCard } from './LicenseCard';
 
 const fmtSize = (b) => {
   const n = Number(b) || 0;
@@ -561,6 +562,8 @@ export function SettingsView() {
         </div>
       )}
       <PageHeader title="Settings" subtitle="Account, server status, database backups and application info" />
+
+      <LicenseCard isAdmin={ADMIN_ROLES.includes(user?.role)} />
 
       <TimeFormatCard isAdmin={ADMIN_ROLES.includes(user?.role)} />
 

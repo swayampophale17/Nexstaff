@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('nexstaffDesktop', {
   printToPdf: (defaultName) => ipcRenderer.invoke('nexstaff:print-pdf', defaultName),
   pickFolder: () => ipcRenderer.invoke('nexstaff:pick-folder'),
   pickUpdateFile: () => ipcRenderer.invoke('nexstaff:pick-update-file'),
+  pickLicenseFile: () => ipcRenderer.invoke('nexstaff:pick-license-file'),
   confirmUpdate: (version) => ipcRenderer.invoke('nexstaff:confirm-update', version),
   relaunch: () => ipcRenderer.invoke('nexstaff:relaunch'),
   fixFirewall: () => ipcRenderer.invoke('nexstaff:fix-firewall'),

@@ -29,6 +29,8 @@ import { getAdmsDeviceStatus } from '../features/attendance/backend/deviceStateS
 import { resumePendingJobs, pendingJobCount } from '../features/attendance/backend/punchJobs.js';
 import { hasActiveJobs } from './jobs.js';
 import { createUpdateRouter } from './updateReceiver.js';
+import licenseRoutes from './licenseRoutes.js';
+import { license, licenseLockGate } from './licenseService.js';
 import { createDataTransferRouter } from './dataTransfer.js';
 import { startDailyRollover } from '../features/attendance/backend/dailyAttendance.js';
 
@@ -86,6 +88,8 @@ app.get('/api/health', (req, res) => {
 
 // Authentication gate for every other /api route (login + health are exempted inside the middleware)
 app.use('/api', requireAuth);
+// Locked app (trial ended / subscription over / PC date wrong): everything but sign-in, license, export, update and health answers 402
+app.use('/api', licenseLockGate);
 
 // Authenticated detailed health report
 app.get('/api/health/details', (req, res) => {
@@ -134,6 +138,7 @@ app.use('/api/admin/update', createUpdateRouter({
 }));
 app.use('/api/admin', createDataTransferRouter({ dataDir: path.dirname(dbPath) }));
 app.use('/api/auth', authRoutes);
+app.use('/api/license', licenseRoutes);
 app.use('/api/jobs', jobsRoutes);
 app.use('/api/employees', employeeRoutes);
 app.use('/api/attendance', attendanceRoutes);
@@ -183,6 +188,7 @@ const mainServer = app.listen(PORT, HOST, () => {
   // Absent rows for missed past days on startup + every day at 00:05 local time (background job, idempotent)
   try { startDailyRollover(); } catch (e) { console.error('[Rollover] could not start:', e.message); }
   // Daily 23:30 backup + startup catch-up + monthly (8 years) + pre-upgrade snapshot; deferred so the startup burst is not competing
+  license.init(); // starts the 15-day trial clock on first start (also right after updating from an unlicensed version)
   try { recordSuccessfulStart(dbPath, appVersion()); } catch (e) { console.error('[Version]', e.message); }
   try { startBackupScheduler({ appVersion: process.env.NEXSTAFF_VERSION || null }); } catch (e) { console.error('[Backup] could not start:', e.message); }
   // Desktop tray status (Electron utilityProcess only): device connection, last punch, last backup

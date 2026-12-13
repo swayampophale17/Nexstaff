@@ -15,6 +15,7 @@ process.env.ADMIN_PASSWORD = '';
 
 // Desk key (desktop-binding secret) must never land in the real %PROGRAMDATA%
 process.env.NEXSTAFF_DESKKEY_DIR = path.join(tmpDir, 'deskkey');
+process.env.NEXSTAFF_LICENSE_MARKER = path.join(tmpDir, 'license-marker.json'); // never write the real %PROGRAMDATA% trial marker
 
 export const testDbPath = process.env.NEXSTAFF_DB_PATH;
 

@@ -25,6 +25,7 @@ import { apiRequest } from '../config/api';
 import { formatTime } from '../utils/formatters';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useLayoutMode } from '../hooks/useLayoutMode';
+import { LicenseBanner } from './LicenseBanner';
 
 function useUpdateFailureToast() {
   useEffect(() => {
@@ -471,6 +472,7 @@ export function Header() {
           </div>
         </div>
       </header>
+      <LicenseBanner />
 
       <Modal
         isOpen={isPasswordModalOpen}

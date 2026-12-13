@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Printer, FileDown, X } from 'lucide-react';
 import { Button, toast } from './Common';
+import { useLicense } from '../hooks/useLicense';
 
 const PRINT_CSS = `
 @media print {
@@ -26,6 +27,7 @@ const safeName = (s) => String(s || 'document').replace(/[\\/:*?"<>|]+/g, '').tr
  */
 export function PrintPreview({ isOpen, onClose, title, fileName, children }) {
   const [busy, setBusy] = useState(false);
+  const { license, blocked } = useLicense();
   const closeRef = useRef(onClose);
   useEffect(() => { closeRef.current = onClose; });
 
@@ -63,11 +65,12 @@ export function PrintPreview({ isOpen, onClose, title, fileName, children }) {
       <div className="nx-print-toolbar sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-3">
         <h3 className="min-w-0 truncate text-base font-semibold text-[var(--text)]">{title}</h3>
         <div className="flex flex-wrap items-center gap-2">
-          <Button icon={Printer} onClick={() => window.print()}>Print</Button>
-          <Button variant="secondary" icon={FileDown} loading={busy} onClick={savePdf}>Save as PDF</Button>
+          <Button icon={Printer} disabled={blocked} title={blocked ? license.message : undefined} onClick={() => window.print()}>Print</Button>
+          <Button variant="secondary" icon={FileDown} loading={busy} disabled={blocked} title={blocked ? license.message : undefined} onClick={savePdf}>Save as PDF</Button>
           <Button variant="secondary" icon={X} onClick={onClose}>Close</Button>
         </div>
       </div>
+      {blocked && <div role="alert" className="nx-print-toolbar border-b border-[var(--warning)] bg-[var(--warning-soft)] px-4 py-2 text-sm font-semibold text-[var(--warning)]">{license.message} Machine code: <span className="font-mono">{license.machineCode}</span></div>}
       <div className="px-3 py-5 sm:px-6">
         <div id="nx-print-area" style={LIGHT} className="nx-print-sheet mx-auto w-full max-w-[820px] rounded-[var(--radius)] border border-[var(--border)] bg-white p-6 text-[#111] shadow-sm">
           {children}
