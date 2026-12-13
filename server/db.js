@@ -647,6 +647,15 @@ const migrations = [
     up: (database) => {
       if (!database.prepare("PRAGMA table_info(configurations)").all().some(c => c.name === 'half_day_uses_paid_leave')) database.exec('ALTER TABLE configurations ADD COLUMN half_day_uses_paid_leave INTEGER NOT NULL DEFAULT 1');
     }
+  },
+  {
+    // ADMS sender trust: terminal serial bound to a registered device (NULL until first push pairs it)
+    version: 29,
+    name: 'attendance_devices_serial_number',
+    up: (database) => {
+      if (!database.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'attendance_devices'`).get()) return;
+      if (!database.prepare(`PRAGMA table_info(attendance_devices)`).all().some(c => c.name === 'serial_number')) database.exec(`ALTER TABLE attendance_devices ADD COLUMN serial_number TEXT`);
+    }
   }
 ];
 /** SQLite cannot drop NOT NULL with ALTER: edit the stored table definition (the documented safe method). Idempotent. */

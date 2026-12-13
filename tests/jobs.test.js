@@ -17,6 +17,7 @@ const stampAt = (i) => new Date(Date.UTC(2025, 0, 1) + i * 60000).toISOString().
 const ts = (day, sec) => `2025-01-${String(1 + (day % 28)).padStart(2, '0')} 09:${String(Math.floor(sec / 60) % 60).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
 
 before(async () => {
+  for (const sn of ['SNY0001']) db.prepare(`INSERT INTO attendance_devices (device_name, device_type, ip_address, port, serial_number) VALUES (?, 'ADMS Push', '', 8888, ?)`).run('Test ' + sn, sn);
   console.log = console.warn = console.error = () => {};
   const app = express();
   app.use('/iclock', admsRoutes);
@@ -62,11 +63,11 @@ test('ATTLOG ack is fast while the recompute is queued, and the work completes i
   const lines = [];
   for (let i = 0; i < 20000; i++) lines.push(`500\t${stampAt(i)}\t0\t1\t0\t0`);
   const t0 = performance.now();
-  const r = await fetch(`${base}/iclock/cdata?SN=SNY&table=ATTLOG&Stamp=77`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: lines.join('\n') });
+  const r = await fetch(`${base}/iclock/cdata?SN=SNY0001&table=ATTLOG&Stamp=77`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: lines.join('\n') });
   const ackMs = performance.now() - t0;
   assert.equal(await r.text(), 'OK');
   assert.ok(ackMs < 1500, `ack took ${ackMs} ms`);
-  assert.equal(db.prepare('SELECT attlog_stamp s FROM adms_device_state WHERE sn = ?').get('SNY').s, '77');
+  assert.equal(db.prepare('SELECT attlog_stamp s FROM adms_device_state WHERE sn = ?').get('SNY0001').s, '77');
   // raw batch is durable until the job is done
   const active = listJobs({ active: true });
   assert.ok(active.length >= 1 && active[0].type === 'attlog');

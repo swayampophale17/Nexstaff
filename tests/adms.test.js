@@ -11,6 +11,7 @@ let server, base;
 const origLog = console.log, origWarn = console.warn, origErr = console.error;
 
 before(async () => {
+  for (const sn of ['SN100', 'SN200']) db.prepare(`INSERT INTO attendance_devices (device_name, device_type, ip_address, port, serial_number) VALUES (?, 'ADMS Push', '', 8888, ?)`).run('Test ' + sn, sn);
   console.log = console.warn = console.error = () => {}; // silence ADMS logging
   db.prepare(`INSERT INTO employees (employee_code, name, department, designation, joining_date, current_salary)
               VALUES ('EMP001', 'Known Person', 'Ops', 'Staff', '2024-01-01', 3000000)`).run();

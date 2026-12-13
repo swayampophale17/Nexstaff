@@ -16,6 +16,7 @@ const origLog = console.log, origWarn = console.warn, origErr = console.error;
 const SN = 'ZKSN0001';
 
 before(async () => {
+  for (const sn of [SN, 'ZKSN0002', 'ZKSN0003', 'OTHER']) db.prepare(`INSERT INTO attendance_devices (device_name, device_type, ip_address, port, serial_number) VALUES (?, 'ADMS Push', '', 8888, ?)`).run('Test ' + sn, sn);
   console.log = console.warn = console.error = () => {};
   db.prepare(`INSERT INTO employees (employee_code, name, department, designation, joining_date, current_salary)
               VALUES ('EMP001', 'Manual Person', 'Ops', 'Manager', '2024-01-01', 3100000)`).run();

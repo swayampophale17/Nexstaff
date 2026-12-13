@@ -5,6 +5,7 @@ import { enqueueAttlogBatch, processAttlogNow, LIVE_BATCH_MAX } from './punchJob
 import { recordAdmsActivity, getAdmsDeviceStatus } from './deviceStateService.js';
 import { parseDeviceOptions, parseInfoParam } from './deviceStatusLogic.js';
 import { get, run } from '../../../server/db.js';
+import { checkAdmsSender, isBoundSn, senderIp } from './admsTrust.js';
 import {
   autoQueueOnFirstHandshake, takeNextCommand, applyCommandResults, parseUserRecords, importDeviceUsers,
   handleOperlogDeletions, reconcileFullUserList, storeBackupTemplates, ingestHistoryRows
@@ -15,14 +16,30 @@ const router = express.Router();
 // Some terminal firmwares request /iclock/cdata.aspx, /getrequest.aspx, ...: serve them with the same handlers
 router.use((req, res, next) => { req.url = stripAspx(req.url); next(); });
 
-// EVERY request from a terminal (any path, .aspx or not, any table) refreshes the one persisted status row.
+// Sender trust (see admsTrust.js). State-changing / data endpoints only answer a bound terminal; anything else gets a
+// plain OK (so a stray terminal does not loop) and NOTHING is stored or executed. The peer address comes from the
+// socket only: x-forwarded-for is never trusted on these pre-auth routes.
+const GUARDED = new Set(['/cdata', '/getrequest', '/devicecmd', '/fdata', '/registry', '/querydata']);
+router.use((req, res, next) => {
+  if (!GUARDED.has(req.path) || (req.path === '/querydata' && req.method === 'GET')) return next();
+  const verdict = checkAdmsSender(req);
+  if (!verdict.ok) {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    return res.status(200).send('OK');
+  }
+  req.admsTrusted = true;
+  req.admsDeviceId = verdict.deviceId;
+  next();
+});
+
+// EVERY trusted request from a terminal (any path, .aspx or not, any table) refreshes the one persisted status row.
 // Terminals send SN on every request; requests without SN (browsers, curl) are not device traffic.
 router.use((req, res, next) => {
   const sn = req.query.SN || req.query.sn;
-  if (sn && req.path !== '/status') {
+  if (sn && req.path !== '/status' && (req.admsTrusted || isBoundSn(String(sn)))) {
     const table = req.query.table || req.query.Table;
     const pathOnly = String(req.originalUrl || req.url).split('?')[0];
-    const remoteIp = req.headers['x-forwarded-for'] || req.socket.remoteAddress || '';
+    const remoteIp = senderIp(req);
     try {
       recordAdmsActivity({
         ip: remoteIp,
@@ -42,7 +59,7 @@ router.use((req, res, next) => {
  */
 function logADMS(type, req, extra = {}) {
   const timestamp = new Date().toISOString();
-  const remoteIp = req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'Unknown IP';
+  const remoteIp = senderIp(req) || 'Unknown IP';
   const sn = req.query.SN || req.query.sn || extra.sn || 'UNKNOWN_SN';
   const table = req.query.table || req.query.Table || extra.table || 'N/A';
   
@@ -99,7 +116,7 @@ router.get('/status', (req, res) => {
 router.get('/cdata', (req, res) => {
   const sn = req.query.SN || req.query.sn || 'MB160';
   const options = req.query.options || req.query.PushOptionsFlag;
-  const remoteIp = req.headers['x-forwarded-for'] || req.socket.remoteAddress || '';
+  const remoteIp = senderIp(req);
 
   logADMS('HANDSHAKE_GET', req, { sn, options });
   if (req.query.SN || req.query.sn) {
@@ -125,7 +142,7 @@ router.get('/cdata', (req, res) => {
  */
 router.get('/getrequest', (req, res) => {
   const sn = req.query.SN || req.query.sn;
-  const remoteIp = req.headers['x-forwarded-for'] || req.socket.remoteAddress || '';
+  const remoteIp = senderIp(req);
 
   logADMS('HEARTBEAT_GET', req, { sn });
 
@@ -147,7 +164,7 @@ router.post('/cdata', express.text({ type: '*/*', limit: '50mb' }), (req, res) =
   const sn = req.query.SN || req.query.sn || 'UNKNOWN_SN';
   const tableParam = req.query.table || req.query.Table;
   const table = (tableParam || 'ATTLOG').toUpperCase();
-  const remoteIp = req.headers['x-forwarded-for'] || req.socket.remoteAddress || '';
+  const remoteIp = senderIp(req);
   const bodyText = typeof req.body === 'string' ? req.body : JSON.stringify(req.body || '');
   const stamp = req.query.Stamp || req.query.stamp;
 
@@ -166,15 +183,10 @@ router.post('/cdata', express.text({ type: '*/*', limit: '50mb' }), (req, res) =
       const punches = parseADMSBody(bodyText, req.query).map(p => ({ ...p, deviceSn: sn }));
 
       if (punches.length > 0) {
-        // Resolve or register device in SQLite attendance_devices
-        let deviceId = null;
+        // The trust check already resolved (or paired) the registered device for this SN
+        const deviceId = req.admsDeviceId || null;
         try {
-          const cleanIp = remoteIp.replace(/^.*:/, ''); // strip IPv6 prefix if present
-          const dev = get(`SELECT id FROM attendance_devices WHERE ip_address = ? OR device_name LIKE ? LIMIT 1`, [cleanIp, `%${sn}%`]);
-          if (dev) {
-            deviceId = dev.id;
-            run(`UPDATE attendance_devices SET last_sync = datetime('now'), status = 'Connected' WHERE id = ?`, [dev.id]);
-          }
+          if (deviceId) run(`UPDATE attendance_devices SET last_sync = datetime('now'), status = 'Connected' WHERE id = ?`, [deviceId]);
         } catch (e) {
           // Non-critical
         }
@@ -239,7 +251,7 @@ router.post('/cdata', express.text({ type: '*/*', limit: '50mb' }), (req, res) =
  * POST /iclock/devicecmd?SN=...
  */
 router.post('/devicecmd', express.text({ type: '*/*' }), (req, res) => {
-  const remoteIp = req.headers['x-forwarded-for'] || req.socket.remoteAddress || '';
+  const remoteIp = senderIp(req);
   const sn = req.query.SN || req.query.sn || null;
   const bodyText = typeof req.body === 'string' ? req.body : '';
   logADMS('CMD_RESULT_POST', req, { body: bodyText });
@@ -265,7 +277,7 @@ router.post('/devicecmd', express.text({ type: '*/*' }), (req, res) => {
  * POST /iclock/fdata
  */
 router.post('/fdata', (req, res) => {
-  const remoteIp = req.headers['x-forwarded-for'] || req.socket.remoteAddress || '';
+  const remoteIp = senderIp(req);
   logADMS('PHOTO_POST', req);
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');
   res.send('OK');

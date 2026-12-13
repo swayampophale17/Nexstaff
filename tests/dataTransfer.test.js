@@ -21,6 +21,7 @@ let server, base;
 const dataDir = path.dirname(dbPath);
 const origLog = console.log;
 before(async () => {
+  for (const sn of ['HIST0001', 'STAMP0001']) db.prepare(`INSERT INTO attendance_devices (device_name, device_type, ip_address, port, serial_number) VALUES (?, 'ADMS Push', '', 8888, ?)`).run('Test ' + sn, sn);
   console.log = () => {};
   const app = express();
   app.use(express.json());

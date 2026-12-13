@@ -210,6 +210,16 @@ router.put('/:id', (req, res) => {
   }
 });
 
+// POST /api/devices/:id/unbind  (re-pair: the next terminal to push is bound when no device has a serial)
+router.post('/:id/unbind', (req, res) => {
+  try {
+    run(`UPDATE attendance_devices SET serial_number = NULL WHERE id = ?`, [req.params.id]);
+    res.json(get(`SELECT * FROM attendance_devices WHERE id = ?`, [req.params.id]));
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to unbind device' });
+  }
+});
+
 // DELETE /api/devices/:id
 router.delete('/:id', (req, res) => {
   const { id } = req.params;

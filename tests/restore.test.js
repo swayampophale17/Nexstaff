@@ -52,5 +52,5 @@ test('restoring an old-schema backup re-applies latest migrations', async () => 
   for (const name of ['audit_log', 'holidays', 'leave_types', 'leave_balances', 'attendance_adjustments', 'sessions']) {
     assert.ok(t.has(name), `missing table ${name}`);
   }
-  assert.equal(db.prepare('SELECT MAX(version) AS v FROM schema_migrations').get().v, 28);
+  assert.equal(db.prepare('SELECT MAX(version) AS v FROM schema_migrations').get().v, 29);
 });
