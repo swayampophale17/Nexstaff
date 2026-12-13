@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { get, run } from '../../../server/db.js';
+import { serverDeskSecret, verifyBinding } from '../../../server/deskKey.js';
 
 export const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 
@@ -42,7 +43,8 @@ const BINDING_RE = /^[0-9a-f]{64}$/;
 export function readBinding(req) {
   const raw = req.headers['x-client-binding'] || (req.method === 'GET' && QUERY_TOKEN_PATHS.has(req.path) ? req.query.cb : '');
   const v = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
-  return BINDING_RE.test(v) ? v : '';
+  // Shape alone proves nothing (any browser can send 64 hex): it must carry a valid HMAC from the desk key
+  return BINDING_RE.test(v) && verifyBinding(serverDeskSecret(), v) ? v : '';
 }
 
 /** Desk-guard settings (read per request so a Settings change applies at once). */

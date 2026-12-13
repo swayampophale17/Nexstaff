@@ -14,8 +14,11 @@ const { requireAuth, createSession, readBinding } = await import('../features/au
 const { hashPassword } = await import('../features/auth/backend/authLogic.js');
 const owner = await import('../server/ownerAccount.js');
 
-const B1 = 'a'.repeat(64);
-const B2 = 'b'.repeat(64);
+const { ensureDeskSecret, readDeskSecret, makeBinding, verifyBinding, deskKeyDir } = await import('../server/deskKey.js');
+const SECRET = ensureDeskSecret(deskKeyDir());
+const B1 = makeBinding(SECRET, 'a'.repeat(32)); // genuine desktop bindings (two desks)
+const B2 = makeBinding(SECRET, 'b'.repeat(32));
+const FORGED = 'a'.repeat(64); // right shape, no valid HMAC
 let server, base, userId;
 
 before(async () => {
@@ -100,8 +103,64 @@ test('idle sessions expire after auto_lock_minutes; 0 disables; touch keeps aliv
 });
 
 test('SSE query binding (cb) is honoured on event paths only', () => {
-  assert.equal(readBinding({ headers: {}, method: 'GET', path: '/events', query: { cb: B1 } }), B1);
   assert.equal(readBinding({ headers: {}, method: 'GET', path: '/employees', query: { cb: B1 } }), '');
+});
+
+test('forged 64-hex binding is rejected when browser access is off (login and API)', async () => {
+  for (const forged of [FORGED, 'f'.repeat(64), B1.slice(0, 32) + '0'.repeat(32), B1.slice(0, 63) + (B1.endsWith('0') ? '1' : '0')]) {
+    const l = await call('POST', '/api/auth/login', { binding: forged, body: { username: 'deskuser', password: 'desk-pass-1' } });
+    assert.equal(l.status, 401);
+    assert.equal(l.json.code, 'browser_blocked');
+  }
+  const { token } = createSession(userId, B1);
+  const api = await call('GET', '/api/secret', { token, binding: FORGED });
+  assert.equal(api.status, 401); // not even the genuine session works with a forged header
+  assert.equal((await call('GET', '/api/secret', { token, binding: B1 })).status, 200);
+});
+
+test('genuine binding logs in with browser access off', async () => {
+  const l = await call('POST', '/api/auth/login', { binding: B2, body: { username: 'deskuser', password: 'desk-pass-1' } });
+  assert.equal(l.status, 200);
+  assert.equal(db.prepare('SELECT client_binding b FROM sessions WHERE token = ?').get(l.json.token).b, B2);
+});
+
+test('browser access ON: header-less works; forged header is just a browser (no desk binding stored)', async () => {
+  db.prepare('UPDATE configurations SET allow_browser_access = 1').run();
+  try {
+    const l = await call('POST', '/api/auth/login', { binding: FORGED, body: { username: 'deskuser', password: 'desk-pass-1' } });
+    assert.equal(l.status, 200);
+    assert.equal(db.prepare('SELECT client_binding b FROM sessions WHERE token = ?').get(l.json.token).b, null);
+    assert.equal((await call('GET', '/api/secret', { token: l.json.token })).status, 200);
+    assert.equal((await call('GET', '/api/secret', { token: l.json.token, binding: B1 })).status, 401); // cannot hop onto a desk
+  } finally { db.prepare('UPDATE configurations SET allow_browser_access = 0').run(); }
+});
+
+test('push request path is unaffected by the desk key', async () => {
+  const { token } = createSession(userId, '');
+  const res = await fetch(base + '/api/admin/backups', { headers: { Authorization: `Bearer ${token}`, 'X-NexStaff-Push': '1' } });
+  assert.notEqual(res.status, 401); // reaches the (unmounted here) route past the auth gate: 404, not a desk-guard 401
+});
+
+test('SSE query binding (cb): genuine accepted, forged ignored, other paths ignored', () => {
+  assert.equal(readBinding({ headers: {}, method: 'GET', path: '/events', query: { cb: B1 } }), B1);
+  assert.equal(readBinding({ headers: {}, method: 'GET', path: '/events', query: { cb: FORGED } }), '');
+  assert.equal(readBinding({ headers: {}, method: 'GET', path: '/attendance/events', query: { cb: B1.toUpperCase() } }), B1);
+  assert.equal(readBinding({ headers: { 'x-client-binding': FORGED }, method: 'POST', path: '/x', query: {} }), '');
+});
+
+test('binding primitives: verify is bound to secret and desk id; missing key file is recreated once', () => {
+  assert.equal(verifyBinding(SECRET, B1), true);
+  assert.equal(verifyBinding(SECRET.replace(/./, SECRET[0] === 'a' ? 'b' : 'a'), B1), false);
+  assert.equal(verifyBinding('', B1), false);
+  assert.equal(makeBinding(SECRET, 'xyz'), '');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nexstaff-dk-'));
+  try {
+    assert.equal(readDeskSecret(dir), '');
+    const s = ensureDeskSecret(dir);
+    assert.match(s, /^[0-9a-f]{64}$/);
+    assert.equal(ensureDeskSecret(dir), s);
+    assert.equal(readDeskSecret(dir), s);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('owner account guard: records once, blocks other accounts unless allowed', () => {

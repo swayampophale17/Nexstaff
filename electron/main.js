@@ -9,6 +9,7 @@ import { execFileSync, spawn } from 'child_process';
 import { fileURLToPath } from 'url';
 import { programDataRoot, readPointer, defaultDataDir } from '../server/dataLocation.js';
 import { readOwner, recordOwnerIfMissing, shouldBlockLaunch, isNonOwner } from '../server/ownerAccount.js';
+import { deskKeyDir, readDeskSecret, ensureDeskSecret, makeBinding } from '../server/deskKey.js';
 import { createServerSupervisor } from './serverSupervisor.js';
 import { isElevatedFromWhoami, shouldRelaunchDeElevated, FROM_INSTALLER_ARG } from './elevation.js';
 import { appendLaunchLog, postShowWindow } from './launchLog.js';
@@ -104,12 +105,21 @@ function machineGuid() {
     return m ? m[1] : '';
   } catch { return ''; }
 }
+// The binding is deskId (first 32 hex of that hash) + HMAC with the server's desk key (%PROGRAMDATA%\NexStaff\desk.key),
+// so a browser cannot forge one. The owner desk creates the key if missing (same code as the server); other desks only read it.
+let deskIdCache = null;
 let bindingCache = null;
 function clientBinding() {
   if (bindingCache) return bindingCache;
-  const parts = [os.hostname(), os.userInfo().username, process.env.SESSIONNAME || '', machineGuid()];
-  bindingCache = crypto.createHash('sha256').update(parts.join('|')).digest('hex');
-  return bindingCache;
+  if (!deskIdCache) {
+    const parts = [os.hostname(), os.userInfo().username, process.env.SESSIONNAME || '', machineGuid()];
+    deskIdCache = crypto.createHash('sha256').update(parts.join('|')).digest('hex').slice(0, 32);
+  }
+  const dir = deskKeyDir();
+  const secret = nonOwnerMode ? readDeskSecret(dir) : (readDeskSecret(dir) || ensureDeskSecret(dir));
+  const b = makeBinding(secret, deskIdCache);
+  if (b) bindingCache = b; // not cached while the key is missing, so a later call can still succeed
+  return b;
 }
 const bootId = crypto.randomUUID(); // per app launch: lets the renderer tell a reload from a fresh start
 ipcMain.on('nexstaff:boot-id', (e) => { e.returnValue = bootId; });

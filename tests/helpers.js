@@ -13,6 +13,9 @@ process.env.NEXSTAFF_ALLOW_BROWSER = '1'; // legacy tests send no desk binding; 
 process.env.ADMIN_USERNAME = '';
 process.env.ADMIN_PASSWORD = '';
 
+// Desk key (desktop-binding secret) must never land in the real %PROGRAMDATA%
+process.env.NEXSTAFF_DESKKEY_DIR = path.join(tmpDir, 'deskkey');
+
 export const testDbPath = process.env.NEXSTAFF_DB_PATH;
 
 process.on('exit', () => {

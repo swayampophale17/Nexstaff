@@ -4,6 +4,7 @@
 - Security: punches are accepted only from your paired attendance machine. The machine pairs itself automatically the first time it connects after this update.
 - Punches sent from any other device on the network are ignored and recorded as a warning.
 - If the machine's IP address changes (for example after a router restart), it keeps working and the new address is saved.
+- Security: with "Browser access" off, only the real NexStaff desktop app can sign in; other devices on the network can no longer pretend to be it. After updating, sign in once again.
 
 ## 1.1.9 - 2026-11-22
 - Updates now ask for Windows permission when needed and reopen the old version if an update fails.

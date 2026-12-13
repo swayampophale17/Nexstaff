@@ -7,6 +7,7 @@ import dotenv from 'dotenv';
 import { dbPath, get, all, migrationError } from './db.js';
 import { createHealthCache } from './healthCache.js';
 import { appVersion, recordSuccessfulStart } from './versionInfo.js';
+import { serverDeskSecret } from './deskKey.js';
 
 const isDbHealthy = createHealthCache(() => get(`PRAGMA quick_check`)?.quick_check === 'ok');
 
@@ -38,6 +39,8 @@ import {
 } from '../features/attendance/backend/attendanceEventService.js';
 
 dotenv.config();
+// Create the desk key now so the desktop apps (owner + other desks) can read it as soon as the server is up
+if (!serverDeskSecret()) console.error('[DeskKey] no desk key: the desktop app cannot sign in until %PROGRAMDATA%\\NexStaff is writable');
 
 const app = express();
 // Diagnostics: log every non-loopback request (first thing, so even unmatched/odd requests are seen)
