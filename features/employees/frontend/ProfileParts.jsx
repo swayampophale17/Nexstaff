@@ -47,7 +47,7 @@ function NoPayroll() {
   return <EmptyState icon={Wallet} title="No payroll generated" description="Payroll has not been run for this month." />;
 }
 
-export function OverviewTab({ employee, empCode, joiningDate, relievingDate, activeLoan, totalLoanOutstandingPaise, onAddLoan,
+export function OverviewTab({ hasLoans = true, hasPayroll = true, hasLeave = true, employee, empCode, joiningDate, relievingDate, activeLoan, totalLoanOutstandingPaise, onAddLoan,
   payrollItem, payrollStatus, payrollWarnings, onViewCalc, attendance, formattedMonthLabel, selectedMonth }) {
   const { presentDays, halfDays, leaveDays, absentDays, workingDays, dash } = attendance;
   const l = activeLoan;
@@ -66,7 +66,7 @@ export function OverviewTab({ employee, empCode, joiningDate, relievingDate, act
           ]} />
         </Card>
 
-        <Card title="Active loan" actions={l && <StatusBadge status={l.status} size="sm" />}>
+        {hasLoans && <Card title="Active loan" actions={l && <StatusBadge status={l.status} size="sm" />}>
           {l ? (
             <DefList items={[
               ['Original amount', money(l.original_amount ?? l.originalAmount ?? 0)],
@@ -78,20 +78,20 @@ export function OverviewTab({ employee, empCode, joiningDate, relievingDate, act
             <EmptyState icon={Banknote} title="No active loans" description={`${employee.name} has no active loan.`}
               action={<Button size="sm" variant="secondary" icon={Plus} onClick={onAddLoan}>Add loan</Button>} />
           )}
-        </Card>
+        </Card>}
       </div>
 
       <div className="min-w-0 space-y-6 lg:col-span-2">
         <Card title={`Attendance - ${formattedMonthLabel}`} actions={<Badge tone="primary" size="sm">{workingDays === null || workingDays === undefined ? `${plural(dash(presentDays), 'day')} present` : `${dash(presentDays)} of ${Number(workingDays) === 1 ? '1 day' : `${workingDays} days`} present`}</Badge>}>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className={`grid grid-cols-2 gap-3 ${hasLeave ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
             <Stat label="Present" value={dash(presentDays)} />
             <Stat label="Half days" value={dash(halfDays)} />
-            <Stat label="Leaves" value={dash(leaveDays)} />
+            {hasLeave && <Stat label="Leaves" value={dash(leaveDays)} />}
             <Stat label="Absent" value={dash(absentDays)} />
           </div>
         </Card>
 
-        <Card
+        {hasPayroll && <Card
           title={`Payroll breakdown - ${formattedMonthLabel}`}
           actions={<Button size="sm" variant="secondary" icon={Calculator} disabled={!payrollItem} onClick={onViewCalc}>View calculation</Button>}
         >
@@ -100,13 +100,13 @@ export function OverviewTab({ employee, empCode, joiningDate, relievingDate, act
               <DefList items={[
                 ['Gross monthly salary', money(payrollItem.grossSalary)],
                 ['Attendance & leave deductions', `-${money(payrollItem.attendanceDeduction + payrollItem.halfDayDeduction)}`, NEG],
-                ['Loan repayment deduction', `-${money(payrollItem.loanDeduction)}`, DANGER],
+                hasLoans ? ['Loan repayment deduction', `-${money(payrollItem.loanDeduction)}`, DANGER] : null,
                 [`Net payable${payrollStatus ? ` (${payrollStatus})` : ''}`, money(payrollItem.netSalary), 'font-semibold'],
               ]} />
               <Warnings list={payrollWarnings} />
             </>
           ) : <NoPayroll />}
-        </Card>
+        </Card>}
       </div>
     </div>
   );

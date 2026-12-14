@@ -31,7 +31,7 @@ export function downloadXlsx(filename, rows, monthLabel) {
 /** Print-friendly month sheet; "Print / Save as PDF" uses the system print dialog (Save as PDF in Electron/Chrome). */
 export function SheetModal({ isOpen, onClose, rows, monthLabel, companyName }) {
   const { head, body, foot } = sheetTable(rows, formatIndianCurrency);
-  const { license, blocked } = useLicense();
+  const { license, blocked, hasFeature } = useLicense();
   return (
     <Modal
       isOpen={isOpen}
@@ -41,7 +41,7 @@ export function SheetModal({ isOpen, onClose, rows, monthLabel, companyName }) {
       footer={(
         <>
           <Button variant="secondary" onClick={onClose}>Close</Button>
-          <Button icon={Printer} disabled={blocked} title={blocked ? license.message : undefined} onClick={() => window.print()}>Print / Save as PDF</Button>
+          {hasFeature('export_pdf') && <Button icon={Printer} disabled={blocked} title={blocked ? license.message : undefined} onClick={() => window.print()}>Print / Save as PDF</Button>}
         </>
       )}
     >

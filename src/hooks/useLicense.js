@@ -13,6 +13,9 @@ export async function refreshLicense() {
   return current;
 }
 
+/** Non-hook check (event handlers, data loaders): true while the licence is not loaded yet (the server enforces anyway). */
+export const hasFeatureNow = (id) => !current?.enabledFeatures || current.enabledFeatures.includes(id);
+
 /** Returns { license, blocked, locked, refresh }. locked (= blocked) = trial ended, subscription over, PC date wrong or invalid license: the app shows only the lock screen. */
 export function useLicense() {
   const [st, setSt] = useState(current);

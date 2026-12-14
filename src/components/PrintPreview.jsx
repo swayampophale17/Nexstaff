@@ -27,7 +27,8 @@ const safeName = (s) => String(s || 'document').replace(/[\\/:*?"<>|]+/g, '').tr
  */
 export function PrintPreview({ isOpen, onClose, title, fileName, children }) {
   const [busy, setBusy] = useState(false);
-  const { license, blocked } = useLicense();
+  const { license, blocked, hasFeature } = useLicense();
+  const canPdf = hasFeature('export_pdf');
   const closeRef = useRef(onClose);
   useEffect(() => { closeRef.current = onClose; });
 
@@ -65,8 +66,8 @@ export function PrintPreview({ isOpen, onClose, title, fileName, children }) {
       <div className="nx-print-toolbar sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-3">
         <h3 className="min-w-0 truncate text-base font-semibold text-[var(--text)]">{title}</h3>
         <div className="flex flex-wrap items-center gap-2">
-          <Button icon={Printer} disabled={blocked} title={blocked ? license.message : undefined} onClick={() => window.print()}>Print</Button>
-          <Button variant="secondary" icon={FileDown} loading={busy} disabled={blocked} title={blocked ? license.message : undefined} onClick={savePdf}>Save as PDF</Button>
+          {canPdf && <Button icon={Printer} disabled={blocked} title={blocked ? license.message : undefined} onClick={() => window.print()}>Print</Button>}
+          {canPdf && <Button variant="secondary" icon={FileDown} loading={busy} disabled={blocked} title={blocked ? license.message : undefined} onClick={savePdf}>Save as PDF</Button>}
           <Button variant="secondary" icon={X} onClick={onClose}>Close</Button>
         </div>
       </div>

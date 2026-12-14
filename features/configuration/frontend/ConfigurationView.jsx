@@ -9,6 +9,7 @@ import { ConfigHolidaysTab } from './ConfigHolidaysTab';
 import { ConfigLeaveTypesTab } from './ConfigLeaveTypesTab';
 import { ConfigRulesTab } from './ConfigRulesTab';
 import { SettingRow } from './ConfigShared';
+import { useLicense } from '../../../src/hooks/useLicense';
 
 // Sanitize numeric inputs and strip leading zeros (e.g. "012" -> "12")
 const sanitizeNumberInput = (val) => {
@@ -19,17 +20,20 @@ const sanitizeNumberInput = (val) => {
 };
 
 const TABS = [
-  { id: 'leave', label: 'Leave & deductions' },
+  { id: 'leave', label: 'Leave & deductions', feature: 'leave' },
   { id: 'schedule', label: 'Working schedule' },
   { id: 'holidays', label: 'Holidays' },
-  { id: 'leavetypes', label: 'Leave types' },
+  { id: 'leavetypes', label: 'Leave types', feature: 'leave' },
   { id: 'rules', label: 'Attendance rules' },
   { id: 'devices', label: 'Devices' }
 ];
 
 export function ConfigurationView() {
   const { config, setConfig } = useApp();
-  const [tab, setTab] = useState('leave');
+  const { hasFeature } = useLicense();
+  const tabs = TABS.filter((t) => !t.feature || hasFeature(t.feature));
+  const [pickedTab, setTab] = useState('leave');
+  const tab = tabs.some((t) => t.id === pickedTab) ? pickedTab : tabs[0].id;
   const [saveStatus, setSaveStatus] = useState(null);
 
   const notify = (msg) => {
@@ -69,10 +73,10 @@ export function ConfigurationView() {
 
       <PageHeader
         title="Company configuration"
-        subtitle="Leave rules, working schedule, holidays, leave types, attendance rules and biometric devices."
+        subtitle={hasFeature('leave') ? 'Leave rules, working schedule, holidays, leave types, attendance rules and biometric devices.' : 'Working schedule, holidays, attendance rules and biometric devices.'}
       />
 
-      <Tabs tabs={TABS} value={tab} onChange={setTab} />
+      <Tabs tabs={tabs} value={tab} onChange={setTab} />
 
       {tab === 'leave' && (
         <Card

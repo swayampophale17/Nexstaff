@@ -462,9 +462,10 @@ test('status API exposes plan label and enabledFeatures; routes are NOT blocked 
 
 test('default trial length is one build-time setting (licenseConfig.js) used by the trial clock and status', () => {
   const C = L.TRIAL_DAYS;
-  assert.equal(C, 15); // shipped default
-  const t = L.computeTrial({ firstRuns: [T0], lastSeens: [T0], now: T0 + 3 * DAY });
-  assert.equal(t.daysLeft, C - 3); assert.equal(t.endsAt, T0 + C * DAY);
+  assert.equal(C, 0); // shipped default (client edition): NO automatic trial; trials are trial licenses
+  assert.equal(L.computeTrial({ firstRuns: [T0], lastSeens: [T0], now: T0 }).expired, true);
+  const t = L.computeTrial({ firstRuns: [T0], lastSeens: [T0], now: T0 + 3 * DAY, trialDays: 15 });
+  assert.equal(t.daysLeft, 12); assert.equal(t.endsAt, T0 + 15 * DAY);
   assert.equal(L.computeTrial({ firstRuns: [T0], now: T0, trialDays: 30 }).daysLeft, 30);
   assert.equal(L.computeTrial({ firstRuns: [T0], now: T0 + 7 * DAY, trialDays: 7 }).expired, true);
   // the service takes the same value: change it and the whole trial (status, lock, rollback) follows

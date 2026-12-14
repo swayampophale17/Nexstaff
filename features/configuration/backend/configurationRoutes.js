@@ -1,10 +1,8 @@
 import express from 'express';
-import path from 'node:path';
-import { programDataRoot } from '../../../server/dataLocation.js';
 import { get, all, run } from '../../../server/db.js';
 import { writeAudit } from '../../../server/audit.js';
 import { DEFAULT_SCHEDULE } from '../../payroll/backend/payrollLogic.js';
-import { writeOwnerAllowFlag } from '../../../server/ownerAccount.js';
+import { syncOwnerAllowFlag } from '../../../server/featureGate.js';
 import { enqueueRuleRecompute } from '../../attendance/backend/dailyAttendance.js';
 
 const router = express.Router();
@@ -167,7 +165,7 @@ function handleSaveConfiguration(req, res) {
     if (rulesChanged) {
       try { enqueueRuleRecompute(); } catch (e) { console.error('[Config] attendance rule recompute not queued:', e.message); }
     }
-    try { writeOwnerAllowFlag(Boolean(updated.allow_other_windows_accounts), path.join(programDataRoot(), 'NexStaff')); } catch (e) { console.error('[Config] owner flag not mirrored:', e.message); }
+    try { syncOwnerAllowFlag(); } catch (e) { console.error('[Config] owner flag not mirrored:', e.message); }
     writeAudit(req.user?.username || null, 'config.update', 'configuration', updated.id, { fields: Object.keys(body) });
     res.json(updated);
   } catch (err) {

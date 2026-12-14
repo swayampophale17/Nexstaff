@@ -6,6 +6,7 @@ import { formatIndianCurrency, formatDuration, formatMinutes, formatTime } from 
 import { MonthNavButtons, useMonthNav } from './MonthNav';
 import { useAttendanceLive } from '../../../src/hooks/attendanceHub';
 import { patchDayCell, mergeFreshDay } from '../../../src/utils/attendanceLive';
+import { useLicense } from '../../../src/hooks/useLicense';
 import { DAY_KINDS, kindOfStatus, summarizeDays, leaveChangeWarning, previewBalances } from '../../payroll/frontend/reviewCore';
 
 const BASE_STATUSES = ['Present', 'Half Day', 'Absent', 'On Duty', 'Outstation', 'Holiday'];
@@ -24,6 +25,8 @@ export const CALENDAR_CSS = `
 `;
 
 const DayCell = React.memo(function DayCell({ day, onOpen }) {
+  const { hasFeature } = useLicense();
+  const showLeave = hasFeature('leave'), showMoney = hasFeature('payroll');
   const kind = kindOfStatus(day.effective_status);
   const { tone } = DAY_KINDS[kind];
   const quiet = kind === 'off' || kind === 'future' || kind === 'na' || kind === 'left';
@@ -69,18 +72,19 @@ const DayCell = React.memo(function DayCell({ day, onOpen }) {
           {'⚠'} Missing punch
         </div>
       )}
-      {day.quota_covered > 0 && (
+      {showLeave && day.quota_covered > 0 && (
         <div className="cal-detail mt-auto w-fit rounded px-1 fs-min text-[10px] font-semibold" style={{ color: 'var(--primary-text)', background: 'var(--primary-soft)' }}>
           Paid leave{day.quota_covered < 1 ? (day.quota_covered === 0.5 ? ' ½' : ` ${day.quota_covered}`) : ''}
         </div>
       )}
-      {day.deduction_paise > 0 && <div className="cal-detail tabular-nums font-medium" style={{ color: 'var(--danger)', marginTop: day.quota_covered > 0 ? 0 : 'auto' }}>-{formatIndianCurrency(day.deduction_paise)}</div>}
+      {showMoney && day.deduction_paise > 0 && <div className="cal-detail tabular-nums font-medium" style={{ color: 'var(--danger)', marginTop: day.quota_covered > 0 ? 0 : 'auto' }}>-{formatIndianCurrency(day.deduction_paise)}</div>}
     </button>
   );
 });
 
 function Legend() {
-  const items = ['present', 'half', 'absent', 'leave', 'holiday', 'duty', 'off', 'future'];
+  const { hasFeature } = useLicense();
+  const items = ['present', 'half', 'absent', 'leave', 'holiday', 'duty', 'off', 'future'].filter((k) => k !== 'leave' || hasFeature('leave'));
   return (
     <div className="cal-legend mb-3 flex flex-wrap gap-x-4 gap-y-1.5 text-[12px] text-[var(--text-2)]" aria-label="Legend">
       {items.map((k) => (
@@ -101,13 +105,14 @@ function Legend() {
 }
 
 function Totals({ days }) {
+  const { hasFeature } = useLicense();
   const t = useMemo(() => summarizeDays(days), [days]);
   return (
     <div className="mt-3 flex flex-wrap gap-2 text-[12px]">
       <Badge tone="success">Present {t.present}</Badge>
       <Badge tone="warning">Half day {t.half}</Badge>
       <Badge tone="danger">Absent {t.absent}</Badge>
-      <Badge tone="info">Leave {t.leave}</Badge>
+      {hasFeature('leave') && <Badge tone="info">Leave {t.leave}</Badge>}
       <Badge tone="primary">Holiday {t.holiday}</Badge>
       {t.duty > 0 && <Badge tone="neutral">On duty {t.duty}</Badge>}
       <Badge tone="neutral">Weekly off {t.off}</Badge>
@@ -115,7 +120,7 @@ function Totals({ days }) {
       <Badge tone="warning">Late mark {formatMinutes(t.lateMinutes)}</Badge>
       {t.missingPunch > 0 && <Badge tone="warning">{'⚠'} Missing punch {t.missingPunch}</Badge>}
       {t.edited > 0 && <Badge tone="primary">{'✎'} Edited {t.edited}</Badge>}
-      <Badge tone="danger">Day deductions {formatIndianCurrency(t.deductionPaise)}</Badge>
+      {hasFeature('payroll') && <Badge tone="danger">Day deductions {formatIndianCurrency(t.deductionPaise)}</Badge>}
     </div>
   );
 }
@@ -131,6 +136,7 @@ function Fact({ label, value }) {
 
 /** Dialog for one day: every punch, what the engine decided and (while the payslip is a Draft) the change-status form. */
 function DayDialog({ day, employeeId, leaveTypes, leaveBalances, canEdit, isAdmin, onClose, onSaved }) {
+  const { hasFeature } = useLicense();
   const [status, setStatus] = useState('Present');
   const [reason, setReason] = useState('');
   const [checkIn, setCheckIn] = useState('');
@@ -185,8 +191,8 @@ function DayDialog({ day, employeeId, leaveTypes, leaveBalances, canEdit, isAdmi
             <Fact label="Status" value={day.effective_status} />
             <Fact label="In - Out" value={`${tm(day.check_in) || '--'} - ${tm(day.check_out) || '--'}`} />
             <Fact label="Worked" value={day.worked_hours > 0 ? hrs(day.worked_hours) : '-'} />
-            <Fact label="Deduction" value={day.deduction_paise > 0 ? `-${formatIndianCurrency(day.deduction_paise)}` : '-'} />
-            {day.quota_covered > 0 && <Fact label="Paid leave used" value={`${day.quota_covered} day`} />}
+            {hasFeature('payroll') && <Fact label="Deduction" value={day.deduction_paise > 0 ? `-${formatIndianCurrency(day.deduction_paise)}` : '-'} />}
+            {hasFeature('leave') && day.quota_covered > 0 && <Fact label="Paid leave used" value={`${day.quota_covered} day`} />}
             <Fact label="Late mark" value={day.late_minutes > 0 ? formatMinutes(day.late_minutes) : '-'} />
             <Fact label="Scheduled" value={day.scheduled ? `${day.scheduled.start} - ${day.scheduled.end}` : 'Off'} />
             {day.holiday && <Fact label="Holiday" value={day.holiday.name} />}
@@ -302,6 +308,7 @@ export function EmployeeCalendar({ title = 'Attendance calendar', month, days, e
 
 /** Profile variant: loads the employee's day breakdown for any month itself and re-fetches after a change. */
 export function EmployeeMonthCalendar({ month: initialMonth, employeeId, isAdmin, onChanged }) {
+  const { hasFeature } = useLicense();
   const [viewMonth, setViewMonth] = useState(initialMonth);
   const [data, setData] = useState(null);
   const [leaveTypes, setLeaveTypes] = useState([]);
@@ -335,8 +342,9 @@ export function EmployeeMonthCalendar({ month: initialMonth, employeeId, isAdmin
     return () => { alive = false; };
   }, [viewMonth, employeeId, tick]);
   useEffect(() => {
+    if (!hasFeature('leave')) { setLeaveTypes([]); return; }
     apiRequest('/configurations/leave-types', 'GET').then((r) => setLeaveTypes(Array.isArray(r) ? r : [])).catch(() => setLeaveTypes([]));
-  }, []);
+  }, [hasFeature('leave')]);
 
   const saved = async () => {
     setTick((t) => t + 1);

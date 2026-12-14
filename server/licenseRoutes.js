@@ -3,10 +3,45 @@ import path from 'node:path';
 import { license } from './licenseService.js';
 import { requireAdmin } from '../features/auth/backend/authMiddleware.js';
 import { writeAudit } from './audit.js';
-import { db } from './db.js';
+import { db, get } from './db.js';
+import { deskGuardConfig, readBinding, isPushRequest, BROWSER_BLOCKED_MESSAGE } from '../features/auth/backend/authMiddleware.js';
 import { createManualBackup } from './backupService.js';
+import { syncOwnerAllowFlag } from './featureGate.js';
 
 const router = express.Router();
+
+// ---- Public (before sign-in): the activation screen. Exposes only the machine code and what step to show; no business data. ----
+const userCount = () => Number(get(`SELECT COUNT(*) AS n FROM users`)?.n || 0);
+
+// GET /api/license/public
+router.get('/public', (req, res) => {
+  try {
+    const st = license.status();
+    res.json({
+      machineCode: st.machineCode, contact: st.contact, state: st.state, locked: Boolean(st.locked),
+      needsActivation: st.state === 'not-activated',
+      needsAdminSetup: !st.locked && userCount() === 0,
+      message: st.locked ? st.message : ''
+    });
+  } catch { res.status(500).json({ error: 'Could not read the license status.' }); }
+});
+
+// POST /api/license/activate { text } : import a license before sign-in. Only while the app is locked / not activated, or
+// while no user exists yet; otherwise an administrator must use Settings > License (a valid license cannot be swapped anonymously).
+router.post('/activate', (req, res) => {
+  if (!readBinding(req) && !isPushRequest(req) && !deskGuardConfig().allowBrowser) {
+    return res.status(401).json({ error: BROWSER_BLOCKED_MESSAGE, code: 'browser_blocked' });
+  }
+  const text = typeof req.body?.text === 'string' ? req.body.text : '';
+  if (!text.trim() || text.length > 20000) return res.status(400).json({ error: 'Choose a license file or paste its text.' });
+  try {
+    const before = license.status();
+    if (!before.locked && userCount() > 0) return res.status(403).json({ error: 'This PC is already activated. Sign in as an administrator and use Settings > License to import a new file.' });
+    const st = license.importLicense(text);
+    syncOwnerAllowFlag();
+    res.json({ machineCode: st.machineCode, state: st.state, locked: Boolean(st.locked), needsAdminSetup: !st.locked && userCount() === 0 });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
 
 // GET /api/license : status for the banner, the lock screen and Settings > License (any signed-in user)
 router.get('/', (req, res) => {
@@ -19,6 +54,7 @@ router.post('/import', requireAdmin, (req, res) => {
   if (!text.trim() || text.length > 20000) return res.status(400).json({ error: 'Choose a license file or paste its text.' });
   try {
     const st = license.importLicense(text);
+    syncOwnerAllowFlag(); // multi-desk may have been switched on/off by the new licence
     try { writeAudit(req.user?.username || null, 'license.import', 'license', null, { licenseId: st.licenseId, plan: st.plan }); } catch { /* audit is best effort */ }
     res.json(st);
   } catch (e) { res.status(400).json({ error: e.message }); }

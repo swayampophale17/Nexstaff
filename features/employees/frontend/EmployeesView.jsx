@@ -4,10 +4,12 @@ import { useApp } from '../../../src/AppContext';
 import { PageHeader, Button, Input, Select, StatusBadge, Badge, Modal, DataTable, Avatar } from '../../../src/components/Common';
 import { UserPlus, AlertTriangle } from 'lucide-react';
 import { formatDate } from '../../../src/utils/formatters';
+import { useLicense } from '../../../src/hooks/useLicense';
 import { matchesStatusFilter } from '../../../src/utils/employeeFilters';
 
 export function EmployeesView() {
   const { employees, addEmployee, setSelectedEmployeeId, setActiveView, todaySummary } = useApp();
+  const { hasFeature } = useLicense();
   const savedF = loadListState('employees:filters');
   const [statusFilter, setStatusFilter] = useState('Active'); // Active | Inactive | On Leave | All
   useLayoutEffect(() => { if (savedF?.statusFilter) setStatusFilter(savedF.statusFilter); }, []); // restore remembered filter before paint
@@ -134,7 +136,7 @@ export function EmployeesView() {
       <Select value={statusFilter} onChange={(e) => keepScroll(() => setStatusFilter(e.target.value))} aria-label="Filter by status" className="w-36">
         <option value="Active">Active</option>
         <option value="Inactive">Inactive</option>
-        <option value="On Leave">On Leave</option>
+        {hasFeature('leave') && <option value="On Leave">On Leave</option>}
         <option value="All">All</option>
       </Select>
       <Select value={typeFilter} onChange={(e) => keepScroll(() => setTypeFilter(e.target.value))} aria-label="Filter by type" className="w-32">

@@ -8,6 +8,7 @@ import { ServerAddressBlock } from '../../configuration/frontend/ConfigDevicesTa
 import { machineLogRows } from '../../../src/utils/machineLog';
 import { AttendanceImportCard } from '../../attendance/frontend/AttendanceSections';
 import { LicenseCard } from './LicenseCard';
+import { useLicense } from '../../../src/hooks/useLicense';
 
 const fmtSize = (b) => {
   const n = Number(b) || 0;
@@ -340,17 +341,19 @@ function SecurityCard({ isAdmin }) {
 
 function DeskAccessToggles({ isAdmin }) {
   const [cfg, save] = useDeskSettings();
-  if (!cfg) return null;
+  const { hasFeature } = useLicense();
+  const multiDesk = hasFeature('multi_desk'), remote = hasFeature('remote_access');
+  if (!cfg || (!multiDesk && !remote)) return null; // neither switch is in the plan: no empty block
   return (
     <div className="space-y-2">
-      <label className="flex items-start gap-3 text-sm">
+      {multiDesk && <label className="flex items-start gap-3 text-sm">
         <input type="checkbox" className="mt-1" disabled={!isAdmin} checked={Boolean(cfg.allow_other_windows_accounts)} onChange={(e) => save({ allow_other_windows_accounts: e.target.checked })} />
         <span>Allow other Windows accounts to open NexStaff</span>
-      </label>
-      <label className="flex items-start gap-3 text-sm">
+      </label>}
+      {remote && <label className="flex items-start gap-3 text-sm">
         <input type="checkbox" className="mt-1" disabled={!isAdmin} checked={Boolean(cfg.allow_browser_access)} onChange={(e) => save({ allow_browser_access: e.target.checked })} />
         <span>Allow browser access (sign in from a web browser instead of the desktop app)</span>
-      </label>
+      </label>}
     </div>
   );
 }

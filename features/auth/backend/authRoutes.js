@@ -1,5 +1,6 @@
 import express from 'express';
-import { get, run } from '../../../server/db.js';
+import { get, run, db } from '../../../server/db.js';
+import { license } from '../../../server/licenseService.js';
 import { hashPassword, verifyPassword } from './authLogic.js';
 import { createSession, deleteSession, requireAdmin, readBinding, isPushRequest, deskGuardConfig, BROWSER_BLOCKED_MESSAGE } from './authMiddleware.js';
 
@@ -91,6 +92,34 @@ router.post('/login', (req, res) => {
     });
   } catch (err) {
     res.status(500).json({ error: `Authentication failed: ${err.message}` });
+  }
+});
+
+/**
+ * POST /api/auth/setup-admin (public) { username, password } : first-run "Create admin account".
+ * Only while NO user exists AND a valid (not locked) license is present. There is no default password anywhere.
+ */
+const SETUP_MIN_PASSWORD = 6;
+router.post('/setup-admin', (req, res) => {
+  if (!readBinding(req) && !isPushRequest(req) && !deskGuardConfig().allowBrowser) {
+    return res.status(401).json({ error: BROWSER_BLOCKED_MESSAGE, code: 'browser_blocked' });
+  }
+  const username = String(req.body?.username ?? 'admin').trim().toLowerCase();
+  const password = String(req.body?.password ?? '');
+  if (!/^[a-z0-9._-]{1,40}$/.test(username)) return res.status(400).json({ error: 'Username may use letters, numbers, dot, dash and underscore (max 40).' });
+  if (password.length < SETUP_MIN_PASSWORD) return res.status(400).json({ error: `Password must be at least ${SETUP_MIN_PASSWORD} characters.` });
+  try {
+    if (license.status().locked) return res.status(403).json({ error: 'Activate NexStaff with a license file first.', code: 'not_activated' });
+    const hash = hashPassword(password);
+    const created = db.transaction(() => {
+      if (Number(get(`SELECT COUNT(*) AS n FROM users`)?.n || 0) > 0) return false;
+      db.prepare(`INSERT INTO users (username, password_hash, role, must_change_password) VALUES (?, ?, 'Super Administrator', 0)`).run(username, hash);
+      return true;
+    })();
+    if (!created) return res.status(403).json({ error: 'An administrator account already exists. Sign in instead.', code: 'already_set_up' });
+    res.status(201).json({ success: true, username });
+  } catch (err) {
+    res.status(500).json({ error: `Could not create the account: ${err.message}` });
   }
 });
 

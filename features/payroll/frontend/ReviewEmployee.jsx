@@ -10,6 +10,7 @@ import { LeaveBalancePanel } from './LeaveBalancePanel';
 import { DaysSummary } from './DaysSummary';
 import { EmployeeCalendar, CALENDAR_CSS } from '../../attendance/frontend/EmployeeCalendar';
 import { ReviewLoans } from './ReviewLoans';
+import { useLicense } from '../../../src/hooks/useLicense';
 import { useAttendanceLive } from '../../../src/hooks/attendanceHub';
 import { prepareFreshList } from '../../../src/hooks/useScrollReset';
 import { patchDayCell, mergeFreshDay } from '../../../src/utils/attendanceLive';
@@ -79,6 +80,7 @@ function ReviewPrintSheet({ row, companyName, monthLabel, days, loans, slipItem,
 /** One consolidated page to go through a month with an employee: calendar, loans, salary and the finalize actions. */
 export function ReviewEmployee({ row, month, monthLabel, isLocked: runLocked, runStatus, payrollId, companyName, breadcrumbs, onClose, onRecalculate, refreshAllData }) {
   const { user, setActiveView } = useApp() || {};
+  const { hasFeature } = useLicense();
   const isAdmin = ADMIN_ROLES.includes(user?.role);
   const itemFinalized = row.status === 'Finalized';
   const isLocked = runLocked || itemFinalized; // days and loans can only change while this employee's payslip is Draft
@@ -131,8 +133,9 @@ export function ReviewEmployee({ row, month, monthLabel, isLocked: runLocked, ru
   }, () => { apiRequest(`/payroll/${month}/employee/${encodeURIComponent(empId)}`, 'GET').then((r) => { if (r) setData(r); }).catch(() => {}); });
   useEffect(() => { loadItem(); }, [loadItem, row.status]);
   useEffect(() => {
+    if (!hasFeature('leave')) { setLeaveTypes([]); return; }
     apiRequest('/configurations/leave-types', 'GET').then((r) => setLeaveTypes(Array.isArray(r) ? r : [])).catch(() => setLeaveTypes([]));
-  }, []);
+  }, [hasFeature('leave')]);
 
   const days = useMemo(() => data?.days || [], [data]);
   const fmt = formatIndianCurrency;
@@ -233,8 +236,8 @@ export function ReviewEmployee({ row, month, monthLabel, isLocked: runLocked, ru
         actions={(
           <>
             <Button variant="secondary" icon={ArrowLeft} onClick={onClose}>Back</Button>
-            <Button variant="secondary" icon={Printer} onClick={() => setReviewPrintOpen(true)}>Print review</Button>
-            <Button variant="secondary" icon={FileText} onClick={() => setSlipOpen(true)}>Print payslip</Button>
+            {hasFeature('export_pdf') && <Button variant="secondary" icon={Printer} onClick={() => setReviewPrintOpen(true)}>Print review</Button>}
+            {hasFeature('payslips') && <Button variant="secondary" icon={FileText} onClick={() => setSlipOpen(true)}>{hasFeature('export_pdf') ? 'Print payslip' : 'View payslip'}</Button>}
             {itemFinalized && <Badge tone="success" dot>Finalized</Badge>}
             {canUnlock && (
               <Button variant="secondary" icon={Unlock} onClick={() => { setUnlockReason(''); setActionError(''); setUnlockOpen(true); }}>Unlock</Button>
@@ -271,7 +274,7 @@ export function ReviewEmployee({ row, month, monthLabel, isLocked: runLocked, ru
           </div>
         </Card>
 
-        <LeaveBalancePanel balances={data?.leaveBalances} />
+        {hasFeature('leave') && <LeaveBalancePanel balances={data?.leaveBalances} />}
 
         {loading && !data ? <Skeleton className="mb-4 h-64 w-full" /> : (
           <EmployeeCalendar
@@ -287,7 +290,7 @@ export function ReviewEmployee({ row, month, monthLabel, isLocked: runLocked, ru
           />
         )}
 
-        {payrollId && row.id != null && (
+        {hasFeature('loans') && payrollId && row.id != null && (
           <ReviewLoans
             payrollId={payrollId}
             itemId={row.id}
@@ -304,10 +307,10 @@ export function ReviewEmployee({ row, month, monthLabel, isLocked: runLocked, ru
       </div>
 
       <PrintPreview isOpen={reviewPrintOpen} onClose={() => setReviewPrintOpen(false)} title={`Review - ${row.empName}`} fileName={`${row.empName}_${monthLabel}_review`}>
-        <ReviewPrintSheet row={row} companyName={companyName} monthLabel={monthLabel} days={days} loans={loans} slipItem={slipItem} fmt={fmt} />
+        <ReviewPrintSheet row={row} companyName={companyName} monthLabel={monthLabel} days={days} loans={hasFeature('loans') ? loans : []} slipItem={slipItem} fmt={fmt} />
       </PrintPreview>
 
-      {slipOpen && <PayslipModal item={slipItem} companyName={companyName} monthLabel={monthLabel} onClose={() => setSlipOpen(false)} />}
+      {slipOpen && hasFeature('payslips') && <PayslipModal item={slipItem} companyName={companyName} monthLabel={monthLabel} onClose={() => setSlipOpen(false)} />}
 
       <Modal
         isOpen={finalizeOpen}

@@ -5,6 +5,7 @@ import { useApp } from '../../../src/AppContext';
 import { Card, PageHeader, Button, Badge, StatusBadge, KpiCard, DataTable, ProgressBar, Avatar } from '../../../src/components/Common';
 import { Users, UserCheck, Wallet, HandCoins, Sparkles, CreditCard, Settings, Radio, Check, CalendarCheck, X } from 'lucide-react';
 import { formatIndianCurrency, formatDateTime, formatDate } from '../../../src/utils/formatters';
+import { useLicense } from '../../../src/hooks/useLicense';
 import { plural } from '../../../src/utils/plural';
 import { summarizeMonth, employeesInMonth, currentMonthStr } from '../../../src/utils/monthSummary';
 
@@ -80,6 +81,8 @@ export function Dashboard() {
   } = useApp() || {};
 
   const fmt = formatIndianCurrency;
+  const { hasFeature } = useLicense();
+  const hasPayroll = hasFeature('payroll'), hasLoans = hasFeature('loans'), hasLeave = hasFeature('leave');
   const [backupWarn, setBackupWarn] = useState(null);
   useEffect(() => {
     let alive = true;
@@ -181,15 +184,18 @@ export function Dashboard() {
   const deptColumns = [
     { key: 'name', header: 'Department', sortable: true },
     { key: 'count', header: 'Headcount', numeric: true, sortable: true },
-    { key: 'gross', header: 'Gross', numeric: true, sortable: true, render: (r) => fmt(r.gross), csv: (r) => r.gross / 100 },
+    ...(!hasPayroll ? [] : [{ key: 'gross', header: 'Gross', numeric: true, sortable: true, render: (r) => fmt(r.gross), csv: (r) => r.gross / 100 },
     { key: 'net', header: 'Net', numeric: true, sortable: true, render: (r) => fmt(r.net), csv: (r) => r.net / 100 },
     {
       key: 'share', header: 'Share', numeric: true, sortable: true,
       accessor: (r) => (grossSalary > 0 ? Math.round((r.gross / grossSalary) * 100) : 0),
       render: (r) => `${grossSalary > 0 ? Math.round((r.gross / grossSalary) * 100) : 0}%`,
-    },
+    }]),
   ];
 
+  const kpiCount = 2 + (hasPayroll ? 2 : 0) + (hasLoans ? 1 : 0);
+  const kpiGrid = kpiCount >= 5 ? 'md:grid-cols-6 md:[&>*]:col-span-2 md:[&>*:nth-child(n+4)]:col-span-3 min-[1200px]:grid-cols-5 min-[1200px]:[&>*]:col-span-1 min-[1200px]:[&>*:nth-child(n+4)]:col-span-1'
+    : kpiCount === 4 ? 'md:grid-cols-4' : kpiCount === 3 ? 'md:grid-cols-3' : 'md:grid-cols-2';
   const connected = admsDeviceStatus?.status === 'Connected';
   const deviceRows = [
     ['Terminal', admsDeviceStatus?.deviceName || (devices?.[0]?.deviceName) || '—'],
@@ -201,10 +207,10 @@ export function Dashboard() {
     <div className="pb-8 animate-fade-in">
       <PageHeader
         title="Dashboard"
-        subtitle={`Payroll and attendance overview for ${monthLabel}`}
+        subtitle={`${hasPayroll ? 'Payroll and attendance' : 'Attendance'} overview for ${monthLabel}`}
         actions={(
           <>
-            <StatusBadge status={payrollStatus} />
+            {hasPayroll && <StatusBadge status={payrollStatus} />}
           </>
         )}
       />
@@ -240,7 +246,7 @@ export function Dashboard() {
           </ul>
         </div>
       )}
-      <PayrollProgressCards employees={employees} refreshKey={currentPayroll?.id + ':' + (currentPayrollItems || []).map((i) => `${i.status}${i.paid_at ? 'P' : ''}`).join('')} onOpen={(m) => { setSelectedMonth(m); setActiveView('payroll'); }} />
+      {hasPayroll && <PayrollProgressCards employees={employees} refreshKey={currentPayroll?.id + ':' + (currentPayrollItems || []).map((i) => `${i.status}${i.paid_at ? 'P' : ''}`).join('')} onOpen={(m) => { setSelectedMonth(m); setActiveView('payroll'); }} />}
       {!isCurrentMonth && (
         <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-[13px]">
           <span className="font-semibold text-[var(--text)]">Today</span>
@@ -251,23 +257,23 @@ export function Dashboard() {
         </div>
       )}
 
-      <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-6 md:[&>*]:col-span-2 md:[&>*:nth-child(n+4)]:col-span-3 min-[1200px]:grid-cols-5 min-[1200px]:[&>*]:col-span-1 min-[1200px]:[&>*:nth-child(n+4)]:col-span-1">
+      <div className={`mb-4 grid grid-cols-2 gap-3 ${kpiGrid}`}>
         <KpiCard label={isCurrentMonth ? 'Active headcount' : 'Headcount (month)'} value={activeEmployees.length} icon={Users} hint={ownerCount > 0 ? `incl. ${plural(ownerCount, 'owner')} (payroll excl. owners)` : undefined} />
         {isCurrentMonth
           ? <KpiCard label="Present today" value={att.ready ? att.present.length : '—'} icon={UserCheck} hint={att.reason ? att.reason : (att.ready ? `of ${att.total}` : 'Loading')} />
           : <KpiCard label="Avg present / day" value={monthStats.avgPresentPerDay} icon={UserCheck} hint={`${monthStats.attendancePct}% attendance`} />}
-        <KpiCard label="Gross payroll" value={fmt(grossSalary)} icon={Wallet} />
-        <KpiCard label="Net payroll" value={fmt(netSalary)} icon={CreditCard} />
-        <KpiCard label="Loans outstanding" value={fmt(loansOutstanding)} icon={HandCoins} />
+        {hasPayroll && <KpiCard label="Gross payroll" value={fmt(grossSalary)} icon={Wallet} />}
+        {hasPayroll && <KpiCard label="Net payroll" value={fmt(netSalary)} icon={CreditCard} />}
+        {hasLoans && <KpiCard label="Loans outstanding" value={fmt(loansOutstanding)} icon={HandCoins} />}
       </div>
 
-      <div className="mb-4 grid grid-cols-1 gap-4 md:grid-cols-2 min-[1200px]:grid-cols-3 md:[&>*:last-child]:col-span-2 min-[1200px]:[&>*:last-child]:col-span-1">
+      <div className={`mb-4 grid grid-cols-1 gap-4 md:grid-cols-2 ${hasPayroll ? 'min-[1200px]:grid-cols-3 md:[&>*:last-child]:col-span-2 min-[1200px]:[&>*:last-child]:col-span-1' : ''}`}>
         {isCurrentMonth ? (
           <Card title="Attendance today" actions={<Badge size="sm">{formatDate(today)}</Badge>}>
             <div className="divide-y divide-[var(--border)]">
               <AvatarRow label="Present" tone="success" people={att.present} />
               <AvatarRow label="Absent" tone="danger" people={att.absent} />
-              <AvatarRow label="On leave" tone="neutral" people={att.leave} />
+              {hasLeave && <AvatarRow label="On leave" tone="neutral" people={att.leave} />}
             </div>
             <ProgressBar className="mt-3" tone="success" value={att.present.length} max={att.total || 1} label={att.reason ? att.reason : `${att.present.length} of ${att.total} present`} />
           </Card>
@@ -282,7 +288,7 @@ export function Dashboard() {
           </Card>
         )}
 
-        <Card title="Payroll status" actions={<Button size="sm" variant="ghost" onClick={() => setActiveView('payroll')}>Manage</Button>}>
+        {hasPayroll && <Card title="Payroll status" actions={<Button size="sm" variant="ghost" onClick={() => setActiveView('payroll')}>Manage</Button>}>
           <ol className="mb-4 flex items-center">
             {STEPS.map((s, i) => {
               const done = stepIdx >= i;
@@ -306,10 +312,10 @@ export function Dashboard() {
           </ol>
           <dl className="divide-y divide-[var(--border)] text-[13px] tabular-nums">
             <div className="flex justify-between py-1.5"><dt className="text-[var(--text-2)]">Leave deductions</dt><dd className="text-[var(--warning)]">-{fmt(leaveDeductions)}</dd></div>
-            <div className="flex justify-between py-1.5"><dt className="text-[var(--text-2)]">Loan recoveries</dt><dd className="text-[var(--danger)]">-{fmt(loanDeductions)}</dd></div>
+            {hasLoans && <div className="flex justify-between py-1.5"><dt className="text-[var(--text-2)]">Loan recoveries</dt><dd className="text-[var(--danger)]">-{fmt(loanDeductions)}</dd></div>}
             <div className="flex justify-between py-1.5 font-semibold"><dt>Net payable</dt><dd>{fmt(netSalary)}</dd></div>
           </dl>
-        </Card>
+        </Card>}
 
         <Card
           title="Device status"
@@ -328,8 +334,8 @@ export function Dashboard() {
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <span className="mr-1 text-[13px] font-medium text-[var(--text-2)]">Quick actions</span>
-        <Button icon={Sparkles} onClick={() => generatePayrollRun(selectedMonth)}>{currentPayroll ? 'Recalculate payroll' : 'Run payroll'}</Button>
-        <Button variant="secondary" icon={CreditCard} onClick={() => setActiveView('payroll')}>Open payroll</Button>
+        {hasPayroll && <Button icon={Sparkles} onClick={() => generatePayrollRun(selectedMonth)}>{currentPayroll ? 'Recalculate payroll' : 'Run payroll'}</Button>}
+        {hasPayroll && <Button variant="secondary" icon={CreditCard} onClick={() => setActiveView('payroll')}>Open payroll</Button>}
         <Button variant="secondary" icon={CalendarCheck} onClick={() => setActiveView('attendance')}>Attendance</Button>
         <Button variant="secondary" icon={Settings} onClick={() => setActiveView('configuration')}>Settings</Button>
       </div>

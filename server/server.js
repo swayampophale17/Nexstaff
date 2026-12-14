@@ -31,6 +31,7 @@ import { hasActiveJobs } from './jobs.js';
 import { createUpdateRouter } from './updateReceiver.js';
 import licenseRoutes from './licenseRoutes.js';
 import { license, licenseLockGate } from './licenseService.js';
+import { featureGate, syncOwnerAllowFlag } from './featureGate.js';
 import { createDataTransferRouter } from './dataTransfer.js';
 import { startDailyRollover } from '../features/attendance/backend/dailyAttendance.js';
 
@@ -90,6 +91,8 @@ app.get('/api/health', (req, res) => {
 app.use('/api', requireAuth);
 // Locked app (trial ended / subscription over / PC date wrong): everything but sign-in, license, export, update and health answers 402
 app.use('/api', licenseLockGate);
+// Plan gating: routes of features that are not in the installed licence answer 403 feature_not_in_plan
+app.use('/api', featureGate);
 
 // Authenticated detailed health report
 app.get('/api/health/details', (req, res) => {
@@ -188,7 +191,7 @@ const mainServer = app.listen(PORT, HOST, () => {
   // Absent rows for missed past days on startup + every day at 00:05 local time (background job, idempotent)
   try { startDailyRollover(); } catch (e) { console.error('[Rollover] could not start:', e.message); }
   // Daily 23:30 backup + startup catch-up + monthly (8 years) + pre-upgrade snapshot; deferred so the startup burst is not competing
-  license.init(); // starts the 15-day trial clock on first start (also right after updating from an unlicensed version)
+  license.init(); syncOwnerAllowFlag(); // starts the 15-day trial clock on first start (also right after updating from an unlicensed version)
   try { recordSuccessfulStart(dbPath, appVersion()); } catch (e) { console.error('[Version]', e.message); }
   try { startBackupScheduler({ appVersion: process.env.NEXSTAFF_VERSION || null }); } catch (e) { console.error('[Backup] could not start:', e.message); }
   // Desktop tray status (Electron utilityProcess only): device connection, last punch, last backup

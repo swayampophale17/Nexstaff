@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ShieldCheck, Key, AlertCircle, CheckCircle2, RefreshCw, Users, CalendarCheck, Banknote } from 'lucide-react';
+import { ShieldCheck, Key, AlertCircle, CheckCircle2, RefreshCw, Users, CalendarCheck, Banknote, Copy, FileUp, KeyRound, Circle } from 'lucide-react';
 import { Button, Input, ThemeToggle } from '../../../src/components/Common';
 import { useApp } from '../../../src/AppContext';
 import { apiRequest, testServerConnection } from '../../../src/config/api';
@@ -102,14 +102,156 @@ function AppVersionFooter() {
   return <p className="mt-8 text-center text-xs text-[var(--text-3)]">NexStaff{version ? ` ${version}` : ''}</p>;
 }
 
-function LoginRoute() {
-  return <LoginForm />;
+// ---- Before sign-in: activation (machine code + license import), then the first-run "Create admin account" ----
+
+function MachineCodeBox({ code }) {
+  const [copied, setCopied] = useState('');
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(code); setCopied('Copied'); }
+    catch { setCopied('Select the code and press Ctrl+C'); }
+    setTimeout(() => setCopied(''), 3000);
+  };
+  return (
+    <>
+    <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2.5">
+      <span className="select-all font-mono text-base font-semibold tracking-wider text-[var(--text)]" data-testid="machine-code">{code || '...'}</span>
+      <Button size="sm" variant="secondary" icon={Copy} onClick={copy} aria-label="Copy machine code">{copied === 'Copied' ? 'Copied' : 'Copy'}</Button>
+    </div>
+    {copied && copied !== 'Copied' && <p className="mt-1 text-xs text-[var(--text-3)]">{copied}</p>}
+    </>
+  );
 }
 
-function LoginForm() {
+/** Machine code + license import (file dialog on the desktop app, or paste). Used by the activation screen and the login page's License link. */
+function ActivatePanel({ info, onDone }) {
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const desktop = typeof window !== 'undefined' ? window.nexstaffDesktop : null;
+  const submit = async (t) => {
+    setBusy(true); setError('');
+    try { await apiRequest('/license/activate', 'POST', { text: t }); setText(''); await onDone(); }
+    catch (e) { setError(e.message || 'Could not import the license.'); }
+    setBusy(false);
+  };
+  const pickFile = async () => {
+    setError('');
+    const r = await desktop.pickLicenseFile();
+    if (!r) return;
+    if (r.error) { setError(r.error); return; }
+    submit(r.text);
+  };
+  return (
+    <div className="space-y-4">
+      <div>
+        <div className="field-label">Machine code</div>
+        <MachineCodeBox code={info?.machineCode} />
+        <p className="mt-2 text-[13px] text-[var(--text-2)]">Send this code to {info?.contact || 'your NexStaff dealer'}. You will get a license file (.nexlic) for this PC.</p>
+      </div>
+      {info?.locked && info?.message && info?.state !== 'not-activated' && <ErrorBanner message={info.message} />}
+      <ErrorBanner message={error} />
+      <div className="space-y-2">
+        <div className="field-label">Activate: import license file / paste license</div>
+        {desktop?.pickLicenseFile && <Button size="sm" icon={FileUp} loading={busy} onClick={pickFile}>Import license file...</Button>}
+        <textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          rows={4}
+          placeholder="...or paste the license text here"
+          aria-label="License text"
+          className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 font-mono text-xs text-[var(--text)]"
+        />
+        <Button size="lg" className="w-full" icon={KeyRound} loading={busy} disabled={!text.trim()} onClick={() => submit(text)}>Activate</Button>
+      </div>
+    </div>
+  );
+}
+
+const passwordChecks = (pw, pw2) => [
+  { ok: pw.length >= 6, text: 'At least 6 characters' },
+  { ok: pw.length > 0 && pw === pw2, text: 'Both passwords match' }
+];
+
+function CreateAdminScreen({ onCreated }) {
+  const [username, setUsername] = useState('admin');
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const checks = passwordChecks(password, confirm);
+  const valid = username.trim() && checks.every((c) => c.ok);
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!valid) return;
+    setBusy(true); setError('');
+    try { const r = await apiRequest('/auth/setup-admin', 'POST', { username: username.trim(), password }); await onCreated(r.username); }
+    catch (err) { setError(err.message || 'Could not create the account.'); setBusy(false); }
+  };
+  return (
+    <AuthShell title="Create admin account" subtitle="NexStaff is activated. Create the administrator account you will sign in with.">
+      <form onSubmit={submit} className="space-y-4">
+        <ErrorBanner message={error} />
+        <Field label="Username">
+          <Input type="text" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoFocus required />
+        </Field>
+        <Field label="Password">
+          <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" required />
+        </Field>
+        <Field label="Confirm password">
+          <Input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" required />
+        </Field>
+        <ul className="space-y-1 text-[13px]" aria-label="Password checks">
+          {checks.map((c) => (
+            <li key={c.text} className={`flex items-center gap-2 ${c.ok ? 'text-[var(--success)]' : 'text-[var(--text-3)]'}`}>
+              {c.ok ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Circle className="h-3.5 w-3.5" />}{c.text}
+            </li>
+          ))}
+        </ul>
+        <p className="rounded-lg border border-[var(--warning)] bg-[var(--warning-soft)] p-3 text-[13px] text-[var(--text)]">Write this password down and keep it safe. There is no default password and no way to recover it from the app.</p>
+        <Button type="submit" size="lg" className="w-full" icon={Key} loading={busy} disabled={!valid}>Create account</Button>
+      </form>
+    </AuthShell>
+  );
+}
+
+function LoginRoute() {
+  const [info, setInfo] = useState(null); // /license/public
+  const [offline, setOffline] = useState(false);
+  const [created, setCreated] = useState('');
+  const load = React.useCallback(async () => {
+    try { setInfo(await apiRequest('/license/public', 'GET')); setOffline(false); }
+    catch { setOffline(true); }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    // After a restart or a licence change elsewhere, keep the screen honest
+    const t = setInterval(load, 15000);
+    return () => clearInterval(t);
+  }, [load]);
+
+  if (!info) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[var(--bg-page)] text-sm font-medium text-[var(--text-2)]">
+        {offline ? 'Cannot reach the NexStaff server. Please restart the app.' : (<><RefreshCw className="mr-2 h-4 w-4 animate-spin text-[var(--primary)]" />Starting...</>)}
+      </div>
+    );
+  }
+  if (info.needsActivation) {
+    return (
+      <AuthShell title="Activate NexStaff" subtitle="This PC needs a license before anyone can sign in.">
+        <ActivatePanel info={info} onDone={load} />
+      </AuthShell>
+    );
+  }
+  if (info.needsAdminSetup) return <CreateAdminScreen onCreated={async (u) => { setCreated(u); await load(); }} />;
+  return <LoginForm info={info} onLicenseChanged={load} createdUsername={created} />;
+}
+
+function LoginForm({ info, onLicenseChanged, createdUsername }) {
   const { login, lockedUsername } = useApp();
+  const [showLicense, setShowLicense] = useState(false);
   const locked = Boolean(lockedUsername);
-  const [username, setUsername] = useState(lockedUsername || '');
+  const [username, setUsername] = useState(lockedUsername || createdUsername || '');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -152,6 +294,10 @@ function LoginForm() {
           {isSubmitting ? 'Verifying...' : 'Sign in'}
         </Button>
       </form>
+      <div className="mt-6 border-t border-[var(--border)] pt-3 text-center">
+        <button type="button" className="text-xs font-medium text-[var(--text-3)] underline hover:text-[var(--text)]" onClick={() => setShowLicense((v) => !v)} aria-expanded={showLicense}>License / machine code</button>
+        {showLicense && <div className="mt-3 text-left"><ActivatePanel info={info} onDone={async () => { await onLicenseChanged(); setShowLicense(false); }} /></div>}
+      </div>
     </AuthShell>
   );
 }

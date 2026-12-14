@@ -46,13 +46,15 @@ export function createLicenseService(deps = {}) {
   const d = {
     now: () => Date.now(),
     publicKeyPem: LICENSE_PUBLIC_KEY_PEM,
-    trialDays: TRIAL_DAYS, // automatic trial length (build-time default from licenseConfig.js; overridable in tests)
+    trialDays: TRIAL_DAYS, // automatic trial length, 0 = none (build-time default from licenseConfig.js; overridable in tests)
     machineCode: null, // test hook; otherwise read from Windows once
     markerFile: () => process.env.NEXSTAFF_LICENSE_MARKER || path.join(programDataRoot(), 'NexStaff', '.nxlic'),
     devOverride: () => process.env.NEXSTAFF_LICENSE_DEV === '1' && !isPackagedRun(),
     ...deps
   };
   let cachedCode = null;
+  // Developer/test override of the automatic trial length; ignored in the packaged app
+  const trialDays = () => (!isPackagedRun() && process.env.NEXSTAFF_TRIAL_DAYS !== undefined && process.env.NEXSTAFF_TRIAL_DAYS !== '' && d.trialDays === TRIAL_DAYS ? Number(process.env.NEXSTAFF_TRIAL_DAYS) : d.trialDays);
 
   const stateGet = (k) => get(`SELECT value FROM app_state WHERE key = ?`, [k])?.value ?? null;
   const statePut = (k, v) => run(`INSERT INTO app_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, [k, String(v)]);
@@ -88,7 +90,7 @@ export function createLicenseService(deps = {}) {
     const marker = readMarker();
     const dbFirst = Number(stateGet(K_FIRST)), dbLast = Number(stateGet(K_LAST));
     const t = computeTrial({
-      firstRuns: [dbFirst || NaN, marker.first || NaN], lastSeens: [dbLast || NaN, marker.last || NaN], now, trialDays: d.trialDays
+      firstRuns: [dbFirst || NaN, marker.first || NaN], lastSeens: [dbLast || NaN, marker.last || NaN], now, trialDays: trialDays()
     });
     const lastStored = Math.max(dbLast || 0, marker.last || 0);
     const needFirst = !dbFirst || !marker.first || dbFirst !== t.first || marker.first !== t.first;
@@ -109,7 +111,7 @@ export function createLicenseService(deps = {}) {
   }
 
   function status() {
-    const base = { machineCode: machineCode(), contact: SUPPORT_PHONE, trialDays: d.trialDays, warnDays: WARN_DAYS, trialWarnDays: TRIAL_WARN_DAYS };
+    const base = { machineCode: machineCode(), contact: SUPPORT_PHONE, trialDays: trialDays(), warnDays: WARN_DAYS, trialWarnDays: TRIAL_WARN_DAYS };
     const ok = (extra) => ({ ...base, blocked: false, locked: false, message: '', warning: false, warningMessage: '', enabledFeatures: enabledFeatures(null), ...extra });
     const lock = (state, message, extra = {}) => ({ ...base, state, blocked: true, locked: true, message, warning: false, warningMessage: '', enabledFeatures: enabledFeatures(null), ...extra });
     if (d.devOverride()) {
@@ -144,6 +146,9 @@ export function createLicenseService(deps = {}) {
           { licenseType: licenseType(v.license), plan: v.license.plan, planLabel: planLabel(v.license), basedOn: v.license.basedOn || null, enabledFeatures: enabledFeatures(v.license), customerName: v.license.customerName, licenseId: v.license.licenseId, expiresAt: v.expiresAt });
       }
       return lock('invalid', `License problem: ${v.reason} Contact ${SUPPORT_PHONE} to activate.`, { invalidReason: v.reason });
+    }
+    if (trialDays() <= 0) {
+      return lock('not-activated', `Activation required. Send the machine code to ${SUPPORT_PHONE} and import the license file you receive.`);
     }
     if (t.expired) {
       return lock('trial-expired', `Trial ended - contact ${SUPPORT_PHONE} to activate.`, { trialDaysLeft: 0, trialEndsAt: new Date(t.endsAt).toISOString() });

@@ -29,7 +29,9 @@ function parseDetails(item) {
 
 export function PayrollView() {
   const { currentPayroll, currentPayrollItems, generatePayrollRun, finalizePayrollRun, employees, selectedMonth, setSelectedMonth, config, refreshAllData, payrollReviewCode, setPayrollReviewCode, payrollReviewOrigin, setPayrollReviewOrigin, setProfileRestore, setSelectedEmployeeId, setActiveView } = useApp();
-  const { blocked: licenseBlocked } = useLicense();
+  const { blocked: licenseBlocked, hasFeature } = useLicense();
+  const hasLoans = hasFeature('loans');
+  const hasPayslips = hasFeature('payslips');
   const [origin] = useState(() => payrollReviewOrigin || null); // set when the review was opened from an employee profile
 
   const [selectedItem, setSelectedItem] = useState(null);
@@ -203,14 +205,14 @@ export function PayrollView() {
           )}
           {!r.hasItem && r.state === 'Needs setup' && <span className="text-[12px] text-[var(--text-3)]">Set salary first</span>}
           {r.hasItem && <Button size="sm" variant="ghost" icon={Eye} onClick={(e) => { e.stopPropagation(); setReviewKey(r.empCode); }}>Review</Button>}
-          {r.hasItem && r.status === 'Finalized' && <Button size="sm" variant="ghost" icon={FileText} onClick={(e) => { e.stopPropagation(); setSelectedItem(r); }}>Payslip</Button>}
+          {hasPayslips && r.hasItem && r.status === 'Finalized' && <Button size="sm" variant="ghost" icon={FileText} onClick={(e) => { e.stopPropagation(); setSelectedItem(r); }}>Payslip</Button>}
           {r.state === 'Finalized' && <Button size="sm" variant="secondary" onClick={(e) => { e.stopPropagation(); openPay(r); }}>Mark paid</Button>}
           {r.state === 'Paid' && <Button size="sm" variant="ghost" icon={Undo2} onClick={(e) => { e.stopPropagation(); unmarkPaid(r); }}>Unmark</Button>}
         </span>
       ),
       csv: () => '',
     },
-  ];
+  ].filter((c) => (c.key !== 'loanDedPaise' || hasLoans));
 
   const warnCount = missingEmployees.length + runNotes.length + missingPunchEmployees.length;
   const statusLabel = currentPayroll?.status || 'Not generated';
@@ -265,16 +267,16 @@ export function PayrollView() {
             ) : (
               <Badge tone="success" dot>Locked {currentPayroll?.finalized_at || currentPayroll?.finalizedAt || ''}</Badge>
             )}
-            <Button variant="secondary" icon={FileSpreadsheet} disabled={dashRows.length === 0 || licenseBlocked} onClick={() => downloadXlsx(`payroll-${selectedMonth}`, dashRows, monthLabel)}>Excel</Button>
-            <Button variant="secondary" icon={Download} disabled={dashRows.length === 0} onClick={() => setSheetOpen(true)}>PDF</Button>
+            {hasFeature('export_excel') && <Button variant="secondary" icon={FileSpreadsheet} disabled={dashRows.length === 0 || licenseBlocked} onClick={() => downloadXlsx(`payroll-${selectedMonth}`, dashRows, monthLabel)}>Excel</Button>}
+            {hasFeature('export_pdf') && <Button variant="secondary" icon={Download} disabled={dashRows.length === 0} onClick={() => setSheetOpen(true)}>PDF</Button>}
           </>
         )}
       />
 
-      <div className="mb-3 grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
+      <div className={`mb-3 grid grid-cols-2 gap-3 lg:grid-cols-3 ${hasLoans ? 'xl:grid-cols-6' : 'xl:grid-cols-5'}`}>
         <KpiCard label="Total gross" value={fmt(totals.gross)} icon={Wallet} hint={plural(rows.length, 'payslip')} />
         <KpiCard label="Total deductions" value={fmt(totals.leave)} icon={CalendarOff} hint="Absent, unpaid, half-days" />
-        <KpiCard label="Loan deductions" value={fmt(totals.loan)} icon={HandCoins} hint="Active loans" />
+        {hasLoans && <KpiCard label="Loan deductions" value={fmt(totals.loan)} icon={HandCoins} hint="Active loans" />}
         <KpiCard label="Net payable" value={fmt(totals.net)} icon={Users} hint={monthLabel} />
         <KpiCard label="Paid" value={fmt(paidPaise)} icon={CheckCircle2} hint={plural(paidCount, 'payslip')} />
         <KpiCard label="Pending" value={fmt(pendingPaise)} icon={Hourglass} hint={plural(rows.length - paidCount, 'payslip')} />
@@ -378,7 +380,7 @@ export function PayrollView() {
             <span className="flex flex-wrap gap-x-6 gap-y-1">
               <span>Gross {fmt(totals.gross)}</span>
               <span className="text-[var(--warning)]">Deductions {money(totals.leave, true)}</span>
-              <span className="text-[var(--danger)]">Loan {money(totals.loan, true)}</span>
+              {hasLoans && <span className="text-[var(--danger)]">Loan {money(totals.loan, true)}</span>}
               <span>Net {fmt(totals.net)}</span>
             </span>
           </div>
@@ -387,7 +389,7 @@ export function PayrollView() {
 
       <SheetModal isOpen={sheetOpen} onClose={() => setSheetOpen(false)} rows={dashRows} monthLabel={monthLabel} companyName={config?.companyName || 'NexStaff'} />
 
-      <PayslipModal item={selectedItem} companyName={config?.companyName || 'NexStaff'} monthLabel={monthLabel} onClose={() => setSelectedItem(null)} />
+      {hasPayslips && <PayslipModal item={selectedItem} companyName={config?.companyName || 'NexStaff'} monthLabel={monthLabel} onClose={() => setSelectedItem(null)} />}
 
       <Modal
         isOpen={Boolean(payTarget)}
@@ -434,12 +436,12 @@ export function PayrollView() {
         <div className="space-y-4 text-[13px]">
           <div className="flex items-start gap-3 rounded-[var(--radius)] border border-[var(--warning)] bg-[var(--warning-soft)] p-3 text-[var(--text)]">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--warning)]" />
-            <p>This finalizes the {draftCount} payslip(s) that are still Draft ({finalizedCount} already finalized stay as they are). Loan repayments are applied automatically and the run is locked for changes.</p>
+            <p>This finalizes the {draftCount} payslip(s) that are still Draft ({finalizedCount} already finalized stay as they are). {hasLoans ? 'Loan repayments are applied automatically and the run' : 'The run'} is locked for changes.</p>
           </div>
           <dl className="divide-y divide-[var(--border)] rounded-[var(--radius)] border border-[var(--border)] px-3 tabular-nums">
             <div className="flex justify-between py-2"><dt className="text-[var(--text-2)]">Employees included</dt><dd>{rows.length}</dd></div>
             <div className="flex justify-between py-2"><dt className="text-[var(--text-2)]">Gross pool</dt><dd>{fmt(n(currentPayroll?.gross_salary ?? currentPayroll?.grossSalary))}</dd></div>
-            <div className="flex justify-between py-2"><dt className="text-[var(--text-2)]">Total deductions (incl. loans)</dt><dd className="text-[var(--warning)]">-{fmt(n(currentPayroll?.total_deductions ?? currentPayroll?.totalDeductions))}</dd></div>
+            <div className="flex justify-between py-2"><dt className="text-[var(--text-2)]">Total deductions{hasLoans ? ' (incl. loans)' : ''}</dt><dd className="text-[var(--warning)]">-{fmt(n(currentPayroll?.total_deductions ?? currentPayroll?.totalDeductions))}</dd></div>
             <div className="flex justify-between py-2 font-semibold"><dt>Net payable</dt><dd>{fmt(n(currentPayroll?.net_salary ?? currentPayroll?.netSalary))}</dd></div>
           </dl>
           {hasMissingWarnings && (

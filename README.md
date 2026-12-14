@@ -68,7 +68,7 @@ npm run release
 
 For first-time deployment (firewall, pointing the machine at the PC, backups) see [docs/SETUP.md](docs/SETUP.md). Developer notes are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) and update steps in [docs/UPDATE-GUIDE.md](docs/UPDATE-GUIDE.md).
 
-A fresh install has the login `admin` / `admin123` and asks for a new password on first sign-in.
+A fresh install (client edition) has no default account: it shows the activation screen (machine code + license import), then a first-run "Create admin account" screen, then the login page. See `docs/LICENSING.md`.
 
 ## Project structure
 

@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { apiRequest } from './config/api';
 import { AppProvider, useApp } from './AppContext';
-import { Sidebar, Header, MobileNav } from './components/Layout';
+import { Sidebar, Header, MobileNav, VIEW_FEATURE } from './components/Layout';
 import { JobsBar } from './components/JobsBar';
-import { ToastHost } from './components/Common';
+import { ToastHost, toast } from './components/Common';
 import { Dashboard } from '../features/dashboard/frontend/Dashboard';
 import { useScrollReset } from './hooks/useScrollReset';
 import { useLayoutMode } from './hooks/useLayoutMode';
@@ -48,11 +48,22 @@ function AppContent() {
     try { sessionStorage.removeItem('nexstaff.notice'); } catch { /* storage unavailable */ }
   }, []);
 
+  // A page the plan does not include (direct navigation, a stale link, a licence change while it is open) goes back to the dashboard
+  const { hasFeature } = useLicense();
+  const needed = VIEW_FEATURE[activeView];
+  const denied = Boolean(needed) && !hasFeature(needed);
+  useEffect(() => {
+    if (!denied) return;
+    setActiveView('dashboard');
+    toast('Not included in your plan', 'info');
+  }, [denied, setActiveView]);
+
   useEffect(() => {
     document.title = "NexStaff — Smart Payroll";
   }, []);
 
   const renderView = () => {
+    if (denied) return <Dashboard />;
     switch (activeView) {
       case 'dashboard':
         return <Dashboard />;

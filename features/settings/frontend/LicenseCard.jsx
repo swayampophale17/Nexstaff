@@ -4,6 +4,7 @@ import { Card, Button, Badge, toast } from '../../../src/components/Common';
 import { apiRequest } from '../../../src/config/api';
 import { useLicense, setLicenseStatus } from '../../../src/hooks/useLicense';
 import { formatDate } from '../../../src/utils/formatters';
+import { FEATURES, CORE_FEATURES } from '../../../server/licenseFeatures.js';
 
 function Row({ label, children }) {
   return (
@@ -19,6 +20,7 @@ const STATE = {
   licensed: { tone: 'success', label: 'Licensed' },
   expired: { tone: 'danger', label: 'Subscription ended' },
   'clock-wrong': { tone: 'danger', label: 'PC date wrong' },
+  'not-activated': { tone: 'danger', label: 'Not activated' },
   'trial-expired': { tone: 'danger', label: 'Trial ended' },
   invalid: { tone: 'danger', label: 'License invalid' }
 };
@@ -74,8 +76,17 @@ export function LicenseCard({ isAdmin }) {
           <Row label="Plan">{lic.planLabel || lic.plan}{lic.dev ? ' (developer override)' : ''}</Row>
           {isTrialLic && <Row label="Trial">{lic.daysLeft} {lic.daysLeft === 1 ? 'day' : 'days'} left</Row>}
           <Row label={isTrialLic ? 'Trial ends' : 'Subscription ends'}>{lic.expiresAt ? formatDate(lic.expiresAt) : 'Perpetual'}</Row>
-          <Row label="Support (AMC) until">{lic.supportUntil ? formatDate(lic.supportUntil) : '-'}</Row>
+          {lic.supportUntil && <Row label="Support (AMC) until">{formatDate(lic.supportUntil)}</Row>}
         </>
+      )}
+      {Array.isArray(lic.enabledFeatures) && (
+        <div className="border-b border-[var(--border)] py-2.5 text-sm" data-testid="license-features">
+          <div className="mb-1.5 text-[var(--text-3)]">Included features</div>
+          <div className="flex flex-wrap gap-1.5">
+            <Badge tone="neutral" size="sm">Core attendance</Badge>
+            {lic.enabledFeatures.filter((f) => !CORE_FEATURES.includes(f) && FEATURES[f]).map((f) => <Badge key={f} tone="primary" size="sm">{FEATURES[f]}</Badge>)}
+          </div>
+        </div>
       )}
       {isAdmin ? (
         <div className="space-y-2 pt-3">

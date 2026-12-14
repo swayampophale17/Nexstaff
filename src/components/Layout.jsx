@@ -26,6 +26,7 @@ import { formatTime } from '../utils/formatters';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useLayoutMode } from '../hooks/useLayoutMode';
 import { LicenseBanner } from './LicenseBanner';
+import { useLicense } from '../hooks/useLicense';
 
 function useUpdateFailureToast() {
   useEffect(() => {
@@ -46,8 +47,8 @@ const NAV_SECTIONS = [
   {
     title: 'Payroll',
     items: [
-      { id: 'payroll', label: 'Payroll', icon: Banknote },
-      { id: 'loans', label: 'Loans', icon: Landmark }
+      { id: 'payroll', label: 'Payroll', icon: Banknote, feature: 'payroll' },
+      { id: 'loans', label: 'Loans', icon: Landmark, feature: 'loans' }
     ]
   },
   {
@@ -122,6 +123,14 @@ function getAvailableMonthOptions(selected, short = false) {
 
 const TAB_ITEMS = ['dashboard', 'attendance', 'employees', 'payroll'];
 const MORE_ITEMS = ['loans', 'configuration', 'settings'];
+/** Page id -> feature id it needs (pages without an entry are core and always available). */
+export const VIEW_FEATURE = { payroll: 'payroll', loans: 'loans' };
+
+/** Sections with the items the plan includes; a section left with no items disappears. */
+export const visibleSections = (hasFeature) => NAV_SECTIONS
+  .map((s) => ({ ...s, items: s.items.filter((i) => !i.feature || hasFeature(i.feature)) }))
+  .filter((s) => s.items.length > 0);
+
 const ALL_ITEMS = NAV_SECTIONS.flatMap((s) => s.items);
 const navItem = (id) => ALL_ITEMS.find((i) => i.id === id);
 
@@ -129,7 +138,10 @@ const navItem = (id) => ALL_ITEMS.find((i) => i.id === id);
 export function MobileNav() {
   const layout = useLayoutMode();
   const { activeView, setActiveView } = useApp();
+  const { hasFeature } = useLicense();
   const [moreOpen, setMoreOpen] = useState(false);
+  const tabItems = TAB_ITEMS.filter((id) => !VIEW_FEATURE[id] || hasFeature(VIEW_FEATURE[id]));
+  const moreItems = MORE_ITEMS.filter((id) => !VIEW_FEATURE[id] || hasFeature(VIEW_FEATURE[id]));
   const activeNav = VIEW_META[activeView]?.nav || activeView;
   const moreActive = MORE_ITEMS.includes(activeNav);
   const go = (id) => { setMoreOpen(false); setActiveView(id); };
@@ -138,7 +150,7 @@ export function MobileNav() {
   return (
     <>
       <nav className="bottom-nav print:hidden" aria-label="Primary">
-        {TAB_ITEMS.map((id) => {
+        {tabItems.map((id) => {
           const item = navItem(id);
           const Icon = item.icon;
           const isActive = activeNav === id;
@@ -156,7 +168,7 @@ export function MobileNav() {
       </nav>
       <Modal isOpen={moreOpen} onClose={() => setMoreOpen(false)} title="More" size="sm">
         <div className="space-y-1">
-          {MORE_ITEMS.map((id) => {
+          {moreItems.map((id) => {
             const item = navItem(id);
             const Icon = item.icon;
             return (
@@ -193,6 +205,7 @@ function Logo({ size = 36, gradId = 'nx-logo-bg' }) {
 export function Sidebar() {
   const layout = useLayoutMode();
   const { activeView, setActiveView } = useApp();
+  const { hasFeature } = useLicense();
   const [narrow, setNarrow] = useState(() => (typeof window !== 'undefined' ? window.matchMedia(RAIL_QUERY).matches : false));
   const [pref, setPref] = useState(readSidebarPref);
   const [tip, setTip] = useState(null); // { label, top, left } tooltip for the icon-only rail
@@ -236,7 +249,7 @@ export function Sidebar() {
       </div>
 
       <nav className="flex-1 overflow-y-auto px-3 pb-3">
-        {NAV_SECTIONS.map((section) => (
+        {visibleSections(hasFeature).map((section) => (
           <div key={section.title}>
             <div className="nav-section">{section.title}</div>
             <div className="space-y-0.5">

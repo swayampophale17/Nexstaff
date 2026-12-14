@@ -5,6 +5,7 @@ import { formatTime, formatDateTime, formatMinutes } from '../../../src/utils/fo
 import { MonthNavButtons, useMonthNav } from './MonthNav';
 import { UserCheck, UserX, Clock, Radio, Activity, CheckCircle2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { apiRequest } from '../../../src/config/api';
+import { useLicense } from '../../../src/hooks/useLicense';
 import { prevDay, nextDay, isToday as isTodayStr, formatFeedDate, selectDay, isSameDay, feedSummary } from '../../../src/utils/feedDate';
 import { VerifyBadge } from './PunchList';
 import { UnmatchedPunchesPanel, ImportHistoryTable } from './AttendanceSections';
@@ -42,6 +43,7 @@ export function AttendanceView() {
     selectedMonth,
     setSelectedMonth
   } = useApp() || {};
+  const { hasFeature } = useLicense();
   const now = new Date();
   const currentMonthStr = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}`;
   const [tab, setTab] = useState('overview');
@@ -174,10 +176,10 @@ export function AttendanceView() {
 
       {tab === 'overview' && (
         <div className="space-y-6">
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+          <div className={`grid grid-cols-2 gap-3 sm:gap-4 ${hasFeature('leave') ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`}>
             <KpiCard label="Present today" value={kpis.ready ? kpis.present : '—'} icon={UserCheck} hint={kpis.reason || `of ${kpis.total} active employees`} />
             <KpiCard label="Absent today" value={kpis.ready ? kpis.absent : '—'} icon={UserX} hint={kpis.reason ? `${kpis.reason}: no one is absent` : 'Absent until the first punch'} />
-            <KpiCard label="On leave today" value={kpis.ready ? kpis.leave : '—'} icon={Clock} hint="Approved leave" />
+            {hasFeature('leave') && <KpiCard label="On leave today" value={kpis.ready ? kpis.leave : '—'} icon={Clock} hint="Approved leave" />}
             <KpiCard
               label="Device status"
               value={<Badge tone={devTone} dot>{devLabel}</Badge>}

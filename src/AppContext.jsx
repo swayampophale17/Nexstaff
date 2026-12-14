@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useLicense, hasFeatureNow } from './hooks/useLicense';
 import { apiRequest, getApiBaseUrl, getAuthToken, getCurrentBootId, getStoredBootId, sseQuery, setAuthToken, clearAuthToken } from './config/api';
 import { decideStartupMode } from './utils/startupAuth';
 import { setTimeFormat } from './utils/formatters';
@@ -96,6 +97,8 @@ function mapConfigFromApi(d) {
   };
 }
 
+const skipNotInPlan = (e) => { if (e?.code === 'feature_not_in_plan') return null; throw e; };
+
 export function AppProvider({ children }) {
   const [activeView, setActiveView] = useState('dashboard');
 
@@ -158,11 +161,11 @@ export function AppProvider({ children }) {
       const [empData, configData, loansData, devData, admsData, attParts, payrollRes, todayData] = await Promise.all([
         apiRequest('/employees?include_inactive=true', 'GET'),
         apiRequest('/configurations', 'GET'),
-        apiRequest('/loans', 'GET'),
+        hasFeatureNow('loans') ? apiRequest('/loans', 'GET').catch(skipNotInPlan) : null,
         apiRequest('/devices', 'GET'),
         apiRequest('/devices/adms-status', 'GET').catch(() => null),
         Promise.all(attMonths.map(m => apiRequest(`/attendance?month=${m}`, 'GET'))),
-        apiRequest(`/payroll?month=${selectedMonth}`, 'GET'),
+        hasFeatureNow('payroll') ? apiRequest(`/payroll?month=${selectedMonth}`, 'GET').catch(skipNotInPlan) : null,
         apiRequest('/attendance/today', 'GET').catch(() => null)
       ]);
       if (todayData && todayData.date) setTodaySummary(todayData);
@@ -195,6 +198,8 @@ export function AppProvider({ children }) {
           amountRepaid: l.amount_repaid
         })));
         setLoanRepayments(loansData.repayments || []);
+      } else if (loansData === null) {
+        setLoans([]); setLoanRepayments([]); // Loans not in the plan (data stays in the database)
       }
 
       // Devices
@@ -237,6 +242,15 @@ export function AppProvider({ children }) {
   const doRefreshRef = useRef(doRefresh);
   doRefreshRef.current = doRefresh;
   const refreshAllData = useMemo(() => createSingleFlight(() => doRefreshRef.current()), []);
+  // A changed licence (import, renewal) changes what is visible: reload the data without a restart
+  const { features: licFeatures } = useLicense();
+  const featKey = licFeatures ? licFeatures.join(',') : '';
+  const lastFeatKey = useRef(featKey);
+  useEffect(() => {
+    if (lastFeatKey.current === featKey) return;
+    lastFeatKey.current = featKey;
+    if (isAppReadyRef.current) refreshAllData();
+  }, [featKey, refreshAllData]);
   // Re-fetch when the selected month changes (doRefresh identity changes with it)
   const firstRefreshRef = useRef(true);
   useEffect(() => {

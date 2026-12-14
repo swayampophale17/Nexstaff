@@ -100,7 +100,9 @@ const migrations = [
         );
       `);
       const existing = database.prepare("SELECT COUNT(*) as cnt FROM users").get();
-      if (!existing || existing.cnt === 0) {
+      // Client edition: NO default account. The first administrator is created on the first-run screen after activation.
+      // (Developer/test hook only: NEXSTAFF_SEED_DEFAULT_ADMIN=1 seeds the old admin/admin123 account for the legacy test suite.)
+      if (process.env.NEXSTAFF_SEED_DEFAULT_ADMIN === '1' && (!existing || existing.cnt === 0)) {
         // Dynamic PBKDF2 hash of default admin password 'admin123'
         const salt = 'a8f7c9e102b34d5e';
         const hash = crypto.pbkdf2Sync('admin123', salt, 10000, 64, 'sha512').toString('hex');

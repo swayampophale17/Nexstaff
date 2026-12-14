@@ -20,6 +20,7 @@ import { EditEmployeeModal, AddLoanModal, CalcModal, DeleteEmployeeModal } from 
 import { formatIndianCurrency, formatDate } from '../../../src/utils/formatters';
 import { plural } from '../../../src/utils/plural';
 import { apiRequest } from '../../../src/config/api';
+import { useLicense } from '../../../src/hooks/useLicense';
 import { kindOfStatus } from '../../payroll/frontend/reviewCore';
 
 export function EmployeeProfileView({ employeeId, onBack }) {
@@ -45,6 +46,8 @@ export function EmployeeProfileView({ employeeId, onBack }) {
     profileRestore,
     setProfileRestore
   } = useApp();
+  const { hasFeature } = useLicense();
+  const hasPayroll = hasFeature('payroll'), hasLoans = hasFeature('loans'), hasLeave = hasFeature('leave');
   const restore = profileRestore && String(profileRestore.employeeId) === String(employeeId) ? profileRestore : null;
   const isAdminUser = ['Administrator', 'Super Administrator'].includes(user?.role);
 
@@ -55,7 +58,7 @@ export function EmployeeProfileView({ employeeId, onBack }) {
     if (setAttendanceMonth) setAttendanceMonth(month); // loads that month's attendance rows into context
   }, [month, setAttendanceMonth]);
   React.useEffect(() => {
-    if (month === selectedMonth) return undefined;
+    if (month === selectedMonth || !hasPayroll) return undefined;
     let cancelled = false;
     apiRequest(`/payroll?month=${month}`, 'GET')
       .then(res => { if (!cancelled) setLocalPay({ month, header: res?.header || null, items: res?.items || [] }); })
@@ -410,10 +413,12 @@ export function EmployeeProfileView({ employeeId, onBack }) {
   const tabs = [
     { id: 'Overview', label: 'Overview' },
     { id: 'Attendance', label: 'Attendance' },
-    { id: 'Salary', label: 'Salary' },
-    { id: 'Loans', label: 'Loans', count: empLoans.length || undefined },
-    { id: 'Payroll History', label: 'Payroll' },
-  ];
+    hasPayroll && { id: 'Salary', label: 'Salary' },
+    hasLoans && { id: 'Loans', label: 'Loans', count: empLoans.length || undefined },
+    hasPayroll && { id: 'Payroll History', label: 'Payroll' },
+  ].filter(Boolean);
+  const shownTab = tabs.some((t) => t.id === activeTab) ? activeTab : 'Overview'; // a tab hidden by the plan falls back to Overview
+  const kpiCols = 1 + (hasPayroll ? 2 : 0) + (hasLoans ? 1 : 0);
 
   return (
     <div className="min-w-0 space-y-6 pb-12">
@@ -425,7 +430,7 @@ export function EmployeeProfileView({ employeeId, onBack }) {
           <>
             <Button variant="ghost" icon={ArrowLeft} onClick={onBack}>Back</Button>
             <Button variant="secondary" icon={Edit3} onClick={() => { setEditFormData(buildEditForm()); openModal(setIsEditModalOpen); }}>Edit</Button>
-            {hasPayrollThisMonth ? (
+            {hasPayroll && (hasPayrollThisMonth ? (
               <Button variant="secondary" icon={Calculator} onClick={() => { openReview(); setPayrollReviewCode(rawPayrollItem.employee_code || empCode); setSelectedMonth(month); setActiveView('payroll'); }}>Open payroll review</Button>
             ) : (
               <Button
@@ -434,8 +439,8 @@ export function EmployeeProfileView({ employeeId, onBack }) {
                 title={profileNeedsSetup ? 'Set salary first' : undefined}
                 onClick={generateThisMonth}
               >Generate {formattedMonthLabel} payroll</Button>
-            )}
-            <Button variant="secondary" icon={Plus} onClick={() => openModal(setIsLoanModalOpen)}>Add loan</Button>
+            ))}
+            {hasLoans && <Button variant="secondary" icon={Plus} onClick={() => openModal(setIsLoanModalOpen)}>Add loan</Button>}
             <Button variant="danger-outline" icon={Trash2} onClick={() => openModal(setIsDeleteModalOpen)} title="Delete employee">Delete</Button>
           </>
         )}
@@ -457,55 +462,56 @@ export function EmployeeProfileView({ employeeId, onBack }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-        <KpiCard label="Monthly base salary" value={formatIndianCurrency(baseSalaryPaise)} icon={Banknote} hint="Fixed rate" />
+      <div className={`grid grid-cols-2 gap-3 sm:gap-4 ${kpiCols >= 4 ? 'xl:grid-cols-4' : kpiCols === 3 ? 'xl:grid-cols-3' : 'xl:grid-cols-2'}`}>
+        {hasPayroll && <KpiCard label="Monthly base salary" value={formatIndianCurrency(baseSalaryPaise)} icon={Banknote} hint="Fixed rate" />}
         <KpiCard
           label={`Present - ${formattedMonthLabel}`}
           value={`${dash(presentDays)} days`}
           icon={CalendarCheck}
-          hint={`${dash(leaveDays)} leaves · ${dash(halfDays)} half days · ${dash(absentDays)} absent`}
+          hint={`${hasLeave ? `${dash(leaveDays)} leaves · ` : ''}${dash(halfDays)} half days · ${dash(absentDays)} absent`}
         />
-        <KpiCard label="Loan outstanding" value={formatIndianCurrency(totalLoanOutstandingPaise)} icon={Wallet} hint={plural(activeLoans.length, 'active loan')} />
-        <KpiCard
+        {hasLoans && <KpiCard label="Loan outstanding" value={formatIndianCurrency(totalLoanOutstandingPaise)} icon={Wallet} hint={plural(activeLoans.length, 'active loan')} />}
+        {hasPayroll && <KpiCard
           label="Net payable"
           value={payrollItem ? formatIndianCurrency(payrollItem.netSalary) : '—'}
           icon={Calculator}
           hint={payrollItem ? `For ${formattedMonthLabel}${payrollStatus ? ` · ${payrollStatus}` : ''}` : 'No payroll this month'}
-        />
+        />}
       </div>
 
       <MachineSyncStatus employeeId={emp.id} isAdmin={isAdminUser} refreshKey={syncKey} />
 
-      <Tabs tabs={tabs} value={activeTab} onChange={setActiveTab} />
+      <Tabs tabs={tabs} value={shownTab} onChange={setActiveTab} />
 
-      {activeTab === 'Overview' && (
+      {shownTab === 'Overview' && (
         <OverviewTab
           employee={employee} empCode={empCode} joiningDate={joiningDate} relievingDate={relievingDate}
+          hasLoans={hasLoans} hasPayroll={hasPayroll} hasLeave={hasLeave}
           activeLoan={activeLoan} totalLoanOutstandingPaise={totalLoanOutstandingPaise}
           onAddLoan={() => openModal(setIsLoanModalOpen)}
           payrollItem={payrollItem} payrollStatus={payrollStatus} payrollWarnings={payrollWarnings}
           onViewCalc={viewCalc} attendance={attendance} formattedMonthLabel={formattedMonthLabel} selectedMonth={month}
         />
       )}
-      {activeTab === 'Attendance' && (
+      {shownTab === 'Attendance' && (
         <AttendanceTab
           attendance={attendance} formattedMonthLabel={formattedMonthLabel} selectedMonth={month}
           employeeId={emp.id} isAdmin={isAdminUser} onChanged={refreshAllData}
         />
       )}
-      {activeTab === 'Salary' && (
+      {shownTab === 'Salary' && (
         <SalaryTab
           payrollItem={payrollItem} baseSalaryPaise={baseSalaryPaise} config={config} dailyRatePaise={dailyRatePaise}
           formattedMonthLabel={formattedMonthLabel} selectedMonth={month} onViewCalc={viewCalc} salaryHistory={salaryHistory}
         />
       )}
-      {activeTab === 'Loans' && (
+      {shownTab === 'Loans' && (
         <LoansTab
           employee={employee} empLoans={empLoans} empRepayments={empRepayments}
           onAddLoan={() => openModal(setIsLoanModalOpen)}
         />
       )}
-      {activeTab === 'Payroll History' && (
+      {shownTab === 'Payroll History' && (
         <PayrollTab payrollItem={payrollItem} payrollStatus={payrollStatus} selectedMonth={month} onViewCalc={viewCalc} />
       )}
 
@@ -515,10 +521,10 @@ export function EmployeeProfileView({ employeeId, onBack }) {
         form={editFormData} setForm={setEditFormData} onSubmit={handleEditSubmit} submitting={submitting} error={actionError}
         originalSalaryRupees={Math.round(baseSalaryPaise / 100)}
       />
-      <AddLoanModal
+      {hasLoans && <AddLoanModal
         isOpen={isLoanModalOpen} onClose={() => setIsLoanModalOpen(false)} employee={employee}
         form={loanFormData} setForm={setLoanFormData} onSubmit={handleAddLoanSubmit} submitting={submitting} error={actionError}
-      />
+      />}
       <CalcModal
         isOpen={isCalcModalOpen} onClose={() => setIsCalcModalOpen(false)} employee={employee} empCode={empCode}
         selectedMonth={month} config={config} baseSalaryPaise={baseSalaryPaise} dailyRatePaise={dailyRatePaise} item={selectedCalcItem}

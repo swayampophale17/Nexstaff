@@ -35,6 +35,7 @@ import { createPortal } from 'react-dom';
 import { Inbox, X, Search, Download, ArrowUp, ArrowDown, ChevronsUpDown, ChevronLeft, ChevronRight, Sun, Moon, Loader2 } from 'lucide-react';
 import { loadListState, saveListState, takeSearchFocus } from '../hooks/useScrollReset';
 import { formatIndianCurrency } from '../utils/formatters';
+import { useLicense } from '../hooks/useLicense';
 import { CustomSelect } from './ui/CustomSelect';
 
 const cx = (...parts) => parts.filter(Boolean).join(' ');
@@ -492,7 +493,9 @@ export function DataTable({
 
   const keyOf = (r, i) => (typeof rowKey === 'function' ? rowKey(r, i) : r[rowKey] ?? i);
   const alignCls = (c) => (c.align === 'right' || c.numeric ? 'num' : c.align === 'center' ? 'center' : '');
-  const hasBar = searchable || toolbar || exportName;
+  const { hasFeature } = useLicense();
+  const canExport = Boolean(exportName) && hasFeature('export_excel');
+  const hasBar = searchable || toolbar || canExport;
 
   return (
     <div className={cx('card overflow-hidden', className)}>
@@ -513,7 +516,7 @@ export function DataTable({
           )}
           <div className="ml-auto flex flex-wrap items-center gap-2">
             {toolbar}
-            {exportName && (
+            {canExport && (
               <Button variant="secondary" icon={Download} onClick={() => exportCsv(exportName, columns, processed)} disabled={processed.length === 0}>
                 Export CSV
               </Button>

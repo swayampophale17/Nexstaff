@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { get, run } from '../../../server/db.js';
 import { serverDeskSecret, verifyBinding } from '../../../server/deskKey.js';
+import { hasFeature } from '../../../server/featureGate.js';
 
 export const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 
@@ -15,7 +16,9 @@ const QUERY_TOKEN_PATHS = new Set(['/events', '/attendance/events']);
 
 // Always reachable without a session (paths relative to /api)
 function isPublicRoute(req) {
-  return (req.method === 'POST' && req.path === '/auth/login') ||
+  // Activation / first-run setup endpoints: each one checks its own preconditions (no licence, or no users yet)
+  return (req.method === 'POST' && (req.path === '/auth/login' || req.path === '/auth/setup-admin' || req.path === '/license/activate')) ||
+    (req.method === 'GET' && req.path === '/license/public') ||
     (req.method === 'GET' && req.path === '/health');
 }
 
@@ -53,7 +56,8 @@ export function deskGuardConfig() {
     const c = get(`SELECT allow_browser_access, auto_lock_minutes FROM configurations ORDER BY id ASC LIMIT 1`);
     return {
       // NEXSTAFF_ALLOW_BROWSER=1 is a developer/test override (browser dev server on :3000)
-      allowBrowser: Boolean(c && c.allow_browser_access) || process.env.NEXSTAFF_ALLOW_BROWSER === '1',
+      // Browser access needs the setting AND the phone/browser feature in the plan (a plan without it refuses browsers whatever the setting says)
+      allowBrowser: (Boolean(c && c.allow_browser_access) && hasFeature('remote_access')) || process.env.NEXSTAFF_ALLOW_BROWSER === '1',
       autoLockMinutes: c && c.auto_lock_minutes !== null && c.auto_lock_minutes !== undefined ? Number(c.auto_lock_minutes) : 10
     };
   } catch {
@@ -61,7 +65,7 @@ export function deskGuardConfig() {
   }
 }
 
-export const BROWSER_BLOCKED_MESSAGE = 'Browser access is turned off. Open NexStaff from the desktop app on the owner PC (or enable browser access in Settings → Advanced).';
+export const BROWSER_BLOCKED_MESSAGE = 'Browser access is turned off (or not included in your plan). Open NexStaff from the desktop app on the owner PC (or enable browser access in Settings → Advanced).';
 
 export function createSession(userId, binding = '') {
   purgeExpiredSessions();

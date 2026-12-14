@@ -7,6 +7,7 @@ import { MissingPunchBadge, PunchList } from './PunchList';
 import { useApp } from '../../../src/AppContext';
 import { makeWeeklyOffChecker } from '../../../src/utils/weeklyOff';
 import { apiRequest } from '../../../src/config/api';
+import { useLicense } from '../../../src/hooks/useLicense';
 
 const pad2 = (n) => String(n).padStart(2, '0');
 
@@ -34,6 +35,7 @@ export function MusterRoll({ records, employees, monthValue, todayStr, onMonthCh
   const [query, setQuery] = useState('');
   const [detail, setDetail] = useState(null);
   const { config, todaySummary } = useApp() || {};
+  const { hasFeature } = useLicense();
   const nav = useMonthNav(onMonthChange ? { month: monthValue, onChange: onMonthChange } : undefined);
 
   const [yearNum, monthNum] = monthValue.split('-').map(Number);
@@ -148,10 +150,10 @@ export function MusterRoll({ records, employees, monthValue, todayStr, onMonthCh
             <Badge tone="success" size="sm">P</Badge>Present
             <Badge tone="warning" size="sm">H</Badge>Half
             <Badge tone="danger" size="sm">A</Badge>Absent
-            <Badge tone="info" size="sm">L</Badge>Leave
+            {hasFeature('leave') && <><Badge tone="info" size="sm">L</Badge>Leave</>}
             <MissingPunchBadge />
           </div>
-          <Button size="sm" variant="secondary" icon={Download} onClick={handleExport} disabled={grid.length === 0}>Export CSV</Button>
+          {hasFeature('export_excel') && <Button size="sm" variant="secondary" icon={Download} onClick={handleExport} disabled={grid.length === 0}>Export CSV</Button>}
         </div>
       </div>
 
